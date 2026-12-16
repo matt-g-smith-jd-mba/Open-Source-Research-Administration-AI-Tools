@@ -49,8 +49,8 @@ flowchart LR
 
 Every source reaches the skill in one of three ways, set for each source in `CONFIG.md`. If a method fails, the next one listed is tried, and the report names the method used for each source.
 
-- **Connected mode** (the intended path): your IT team adds connectors in your AI platform. Data is live, complete and hands-off.
-- **Upload mode** (for everyone else): once a week, attach three exports from USAspending, SAM.gov and Grants.gov. The setup guide walks through each one.
+- **Connected mode** (the intended path): your IT team adds connectors in your AI platform. Data is live, complete, and hands-off.
+- **Upload mode** (for everyone else): once a week, attach three exports from USAspending, SAM.gov, and Grants.gov. The setup guide walks through each one.
 - **Web:** web search covers sources with no export or connector, and serves as a fallback.
 
 You can mix modes: connect what you can and upload the rest. Each report opens with its coverage level: Upload, Connected, or Automated (Connected mode on a schedule).
