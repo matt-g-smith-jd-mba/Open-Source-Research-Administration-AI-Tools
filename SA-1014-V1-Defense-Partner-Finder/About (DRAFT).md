@@ -1,23 +1,23 @@
 # Smith-Atlas Defense Partner Finder (SA-1014-V1)
 
-**Find Department of Defense partners and opportunities in your state, sorted by how the money flows, with a citation you can check for every lead.**
+**Find Department of Defense (DOD) partners and opportunities in your state, sorted by how the money flows, with a citation you can check for every lead.**
 
-DoD money reaches a state through three very different channels: FAR contracts, Other Transaction agreements, and grants and cooperative agreements. Each comes with subcontracts or subawards that are hard to see. Defense Partner Finder searches all three for work performed in your state, matches what it finds to your organization's documented expertise or capabilities, and surfaces the open and forecasted DoD opportunities you could pursue. You get a weekly report and a lead list you can drop into your own tracker.
+DOD money reaches a state through three very different channels: FAR contracts, Other Transaction agreements, and grants and cooperative agreements. Each comes with subcontracts or subawards that are hard to see. Defense Partner Finder searches all three for work performed in your state, matches what it finds to your organization's documented expertise or capabilities, and surfaces the open and forecasted DOD opportunities you could pursue. You get a weekly report and a lead list you can drop into your own tracker.
 
-Built for research development, business development and sponsored programs teams at **colleges and universities, nonprofit research institutes, small businesses and larger companies**, from people new to AI and to DoD work to teams that want a fully automated pipeline. It runs on **Claude**, **ChatGPT** and **Amazon Bedrock** agents.
+Built for research development, business development, and sponsored programs teams at **colleges and universities, nonprofit research institutes, small businesses, and larger companies**, from people new to AI and to DOD work to teams that want a fully automated pipeline. It runs on **Claude**, **ChatGPT**, and **Amazon Bedrock** agents.
 
 ## What it does
 
-- **Searches the whole state, by where the work happens.** It finds DoD/DoW prime awards and subawards with a place of performance in your state, wherever the recipient is based, over a rolling lookback (12 months by default). Long-running awards with recent activity are included.
-- **Sorts every lead into three sections.** 1. FAR Contracts, 2. Other Transaction Agreements, 3. Federal Financial Assistance. Each covers subcontracts or subawards where they're reported, and each has an *Awards and partners* table and an *Open opportunities* table.
-- **Finds open and forecasted opportunities.** It covers SAM.gov solicitations, BAAs, Sources Sought and RFIs; Grants.gov funding opportunities, posted and forecasted; DoD SBIR/STTR topics; OT consortium calls; DIU Commercial Solutions Openings; AFWERX; Army xTech; and public prime contractor RFPs. An opportunity that allows more than one award type appears in each section it allows.
+- **Searches the whole state, by where the work happens.** It finds DOD prime awards and subawards with a place of performance in your state, wherever the recipient is based, over a rolling lookback (12 months by default). Long-running awards with recent activity are included.
+- **Sorts every lead into three sections.** 1. Federal Acquisition Regulation (FAR) Contracts, 2. Other Transaction (OT) Agreements, 3. Federal Financial Assistance. Each covers subcontracts or subawards where they're reported, and each has an *Awards and partners* table and an *Open opportunities* table.
+- **Finds open and forecasted opportunities.** It covers SAM.gov solicitations, BAAs, Sources Sought, and RFIs; Grants.gov funding opportunities, posted and forecasted; DOD SBIR/STTR topics; OT consortium calls; DIU Commercial Solutions Openings; AFWERX; Army xTech; and public prime contractor RFPs. An opportunity that allows more than one award type appears in each section it allows.
 - **Flags eligibility for your kind of organization.** ★ Eligible, Sub-only, Unclear or Not eligible, based on each notice's own eligibility language and your organization type.
 - **Matches leads to what you do.**
-  - Colleges, universities and nonprofits: people, centers, core facilities and workforce programs.
+  - Colleges, universities and nonprofits: people, centers, core facilities, and workforce programs.
   - Businesses: capabilities and past performance.
   - Small businesses: suggested in-state research institutions as partners for STTR topics.
-- **Shows value and timing.** It reports obligated and potential value and end dates, and flags *Recompete window*, *Award ending*, *Closing soon* and *Forecast*. It uses your UEI to tag partners you already work with as *Existing relationship*.
-- **Tracks what's new.** Each lead is marked New, Updated or Repeat against last week's report. Every run also produces a lead list in a stable, documented format for your tracker or CRM.
+- **Shows value and timing.** It reports obligated and potential value and end dates, and flags *Recompete window*, *Award ending*, *Closing soon*, and *Forecast*. It uses your UEI to tag partners you already work with as *Existing relationship*.
+- **Tracks what's new.** Each lead is marked New, Updated, or Repeat against last week's report. Every run also produces a lead list in a stable, documented format for your tracker or CRM.
 - **Cites everything and says what it couldn't check.** Every finding carries a record identifier, a link and a retrieval date. Each report states its coverage level and how each source was reached, and lists any source it couldn't check.
 - **Works with or without IT help.** Organizations that can add connectors get live data (Connected mode), and can schedule it (Automated). Everyone else attaches three weekly exports from USAspending, SAM.gov and Grants.gov (Upload mode), with step-by-step guides. It's the same skill either way. Say **"Set me up"** and it interviews you and writes your settings file. Say **"Check my setup"** and it shows what's working.
 
