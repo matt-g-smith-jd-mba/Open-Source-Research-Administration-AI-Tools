@@ -17,11 +17,11 @@
 | | |
 |---|---|
 | **Version** | SA-1011-V2 |
-| **Release date** | December 6, 2026 |
+| **Release date** | December 21, 2026 |
 | **Developer** | [Matt G. Smith](https://www.linkedin.com/in/mattgsmithesq/) |
 | **Contact** | matt@smith-atlas.com |
-| **Short description** | Gives a preliminary Gift v. Sponsored Project classification and extracts the requirements from a sponsor solicitation into a verifiable reference guide, so PIs and pre-award administrators can quickly see the full lift required to submit a proposal. Every answer carries a precise citation, including source file, printed page, PDF page, and section. |
-| **AI tool requirements** | Any AI tool that supports **Agent Skills**. Some tools, including Claude, also require **code execution** to be turned on for skills to run. Use your provider's most capable model. |
+| **Short description** | Gives a preliminary Gift v. Sponsored Project classification and extracts the requirements from a sponsor solicitation into a verifiable Word reference guide, so PIs and pre-award administrators can quickly see the full lift required to submit a proposal. Every answer carries a precise citation, including source file, printed page, PDF page, and section. |
+| **AI tool requirements** | Any AI tool that supports **Agent Skills**, with **code execution** and **file creation** turned on to build the Word document. Use your provider's most capable model. |
 | **License** | MIT |
 
 You are **strongly encouraged** to use an **enterprise-licensed** AI tool with engineered controls or a contractual commitment not to use your documents to train your provider's models.
@@ -33,35 +33,42 @@ You are **strongly encouraged** to use an **enterprise-licensed** AI tool with e
 ## Using the assistant
 
 1. **Open your AI assistant** named "Smith-Atlas Solicitation Navigator (SA-1011-V2)" and select your provider's most capable model.
-2. **Attach the solicitation and any amendments.** Upload the base solicitation and every amendment together, so the assistant can trace changes through the full chain. If the solicitation says another document governs (for example, a program element or division overview), upload that too.
+2. **Attach the solicitation and any amendments.** Upload the base solicitation and every amendment together, so the assistant can trace changes through the full chain. If the solicitation says another document governs (for example, a program-level call or the sponsor's general proposal guide), upload that too.
+   If the solicitation is a web page, as many foundation calls are, paste the link instead. The assistant reads its tabs and the sponsor's policy page it relies on, if your tool can open web pages. If it can't, save each page as a PDF, with every collapsed section expanded, and upload those.
 3. **Send a short request.** For example:
    ```
    I've uploaded a solicitation. Please extract everything I need to prepare and submit a proposal.
    ```
-4. **Wait for the extraction.** The assistant reads the full document set and produces the complete guide in one pass. If the output is long enough to reach a length limit, it stops at the end of a category, says which category comes next, and offers to continue. Reply "continue" to get the rest.
-5. **Review the output.** See [Reading the output](#reading-the-output) below.
-6. **Export the output** and use it as a reference guide throughout proposal preparation and submission. Verify each item against the solicitation, and route the final proposal through your sponsored programs office or authorized official before submission.
+4. **Wait for the extraction.** The assistant reads the full document set and builds the complete guide in one pass.
+5. **Open the Word document.** The chat reply gives the file, the preliminary classification, and any governing document you didn't upload. See [Reading the output](#reading-the-output) below.
+6. **Use it as a reference guide** throughout proposal preparation and submission. Verify each item against the solicitation, and route the final proposal through your sponsored programs office or authorized official before submission.
+
+The guide is written in the language you write in, whatever the language of the solicitation. To get another language, ask for it.
 
 ---
 
 ## Reading the output
 
-The output has four parts, always in this order.
+The Word document has four parts, always in this order.
 
 ### 1. Gift v. Sponsored Project
 
 A table of checklist questions, each answered **Yes**, **No**, or **Unsure**, with a short reason and a citation.
 
-- The questions are answered in order, and the walk stops at the first **Yes**, so you see only the questions needed to reach the result.
+- **Government funding decides at once.** If Question 1 or 2 is **Yes**, the remaining classification questions are skipped.
+- **For any other sponsor, Questions 1–14 are all shown**, so you can see the whole pattern.
 - **Unsure** means the solicitation does not settle the question. It never means "No."
-- The last row is always Question 16 (whether the sponsor requires a 501(c)(3) organization). It is reported for information only and does not affect the result.
+- The last row is always Question 16 (whether the sponsor requires a 501(c)(3) organization). For non-government sponsors, Question 15 (DEI content) appears just before it; it is not shown for government sponsors. Both are for information only and do not affect the result.
 - One sentence below the table gives the result:
 
 | Result | What it means |
 |---|---|
-| **Sponsored Project** | At least one question was answered **Yes**. |
-| **Charitable Gift** | Every question was answered **No**. |
-| **Undetermined** | No question was answered **Yes**, and at least one was **Unsure**. |
+| **Sponsored Project** | The funds come from a government source, or at least two of Questions 3–14 are **Yes** based on different provisions. |
+| **Charitable Gift** | Questions 1–14 are all **No**. |
+| **Likely Charitable Gift** | Nothing is **Yes**. The sponsor is not a government, requires no specific deliverables, and wants no more than a simple use-of-funds report, but other questions are **Unsure**. The result lists the questions to confirm. |
+| **Undetermined** | Only one indicator was found (the result names it), or the solicitation leaves too much open. |
+
+If your institution's policy treats any single factor as decisive, edit the rules under "The walk" in `references/process.md` **and** the `classify` function in `scripts/build_guide.py`.
 
 This is a **preliminary** classification. Your sponsored programs office makes the final determination under your institution's policy.
 
@@ -84,16 +91,16 @@ The requirements table, grouped into ten categories:
 9. Compliance, Security, and Legal Clauses
 10. Post-Award, Data Sharing, and Intellectual Property
 
-Each category lists its elements (39 in all). Every element appears, whether or not the solicitation addresses it.
+Each category lists its elements (42 in all). Every element appears, whether or not the solicitation addresses it. Element 21 covers limited submissions, Element 41 covers publication restrictions, and Element 42 holds any requirement that fits nowhere else.
 
-- **Citations** give the source file, the printed page, the PDF page, and the section, for example: *Source: ROSES-2025 SoS, printed p. 34, PDF p. 43, §IV(c)*. Printed and PDF page numbers usually differ because of front matter, so both are given. If the page can't be determined reliably, the citation gives the section and says the page is uncertain.
+- **Citations** follow each point on their own line, headed **Citation:**. They give the source file, the printed page, the PDF page, and the section, for example: *Citation: NIH NOFO, printed p. 12, PDF p. 14, §IV.2*. Printed and PDF page numbers usually differ because of front matter, so both are given. For a web page, the citation says the page number is not available and gives the page name and section heading. If the page can't be determined reliably, the citation gives the section and says the page is uncertain.
 - **"Not specified in the solicitation"** means the uploaded documents are silent and point nowhere.
-- **"Not addressed here — see [document]"** means the solicitation says the detail lives in another document. Neither phrase means no requirement exists.
-- **Bracketed flags** mark answers that may not be final: **[Changed by Amendment N]**, **[Superseded by program element]**, or **[Verify against program element]**.
+- **"Not addressed here — see [document]"** means the solicitation says the detail lives in another document, or relies on a sponsor-wide guide for anything it doesn't cover. Neither phrase means no requirement exists.
+- **Bracketed flags** mark answers that may not be final: **[Changed by Amendment N]**, **[Superseded by: document]**, or **[Verify against: document]**.
 
-### 4. Verification reminder
+### 4. Closing notes
 
-A short closing note that the guide must be verified against the solicitation before you rely on it.
+One note explaining the two silence phrases, then a reminder that the guide must be verified against the solicitation before you rely on it.
 
 ---
 
@@ -108,9 +115,12 @@ Download **`smith-atlas-solicitation-navigator.skill`** (or the matching `.zip`)
 | File | Purpose |
 |---|---|
 | `SKILL.md` | The assistant's role, boundaries, and delivery instructions |
-| `references/process.md` | The Gift v. Sponsored Project checklist, the 39-element list, the citation rules, and the extraction workflow |
+| `references/process.md` | The Gift v. Sponsored Project checklist, the 42-element list, the citation rules, and the extraction workflow |
+| `references/extraction-json.md` | How the extraction is handed to the Word builder |
+| `scripts/build_guide.py` | Works out the classification from the answers and builds the Word document |
+| `LICENSE.txt` | MIT License |
 
-If your tool requires it, turn on **code execution**, and make sure the skill is enabled for the assistant you create in Step 2.
+Turn on **code execution** and **file creation**, and make sure the skill is enabled for the assistant you create in Step 2.
 
 ### Step 2 — Create the assistant
 
@@ -125,7 +135,7 @@ Smith-Atlas Solicitation Navigator (SA-1011-V2)
 **Description** (add a link to this guide, or to your own revision of it):
 
 ```
-Gives a preliminary Gift v. Sponsored Project classification and extracts the requirements from a sponsor solicitation into a verifiable reference guide, so PIs and pre-award administrators can see the full lift required to submit a proposal. Every answer carries a precise citation, including source file, printed page, PDF page, and section. Attach the solicitation and any amendments to start.
+Gives a preliminary Gift v. Sponsored Project classification and extracts the requirements from a sponsor solicitation into a verifiable Word reference guide, so PIs and pre-award administrators can see the full lift required to submit a proposal. Every answer carries a precise citation, including source file, printed page, PDF page, and section. Attach the solicitation and any amendments to start.
 ```
 
 **Instructions** (recommended; this makes sure the skill handles every message in this assistant):
@@ -146,7 +156,7 @@ The checklist, element list, and rules are all inside the skill, so nothing need
 
 ### Step 4 — Test it
 
-Start a conversation, attach a sample solicitation, and confirm that the output opens with the **Gift v. Sponsored Project** section, followed by the **Overview** and the **Solicitation Navigator** tables.
+Start a conversation, attach a sample solicitation, and confirm that you receive a Word document that opens with the **Gift v. Sponsored Project** section, followed by the **Overview** and the **Solicitation Navigator** tables.
 
 ---
 
@@ -155,14 +165,14 @@ Start a conversation, attach a sample solicitation, and confirm that the output 
 | What you see | What to do |
 |---|---|
 | The output doesn't start with "Gift v. Sponsored Project," or has no citations | The skill isn't being used. Check that it is installed and enabled for this assistant, that code execution is on if your tool requires it, and that the Instructions field names the skill. |
-| The assistant says the skill's reference file is missing | The skill was installed without `references/process.md`. Reinstall it from the complete `.skill` or `.zip` file, without unzipping it first. |
-| The output stops partway through | It reached a length limit and stopped at the end of a category. Reply "continue." |
+| The assistant says the skill's reference file is missing | The skill was installed without all of its files. Reinstall it from the complete `.skill` or `.zip` file, without unzipping it first. |
+| The guide arrives in the chat instead of as a Word file | Code execution or file creation is off, or the tool doesn't support it. Turn them on and ask again. In the chat version, a long guide may stop at the end of a category; reply "continue." |
 | The assistant says it can't read a file | The file may be a scanned image without searchable text. Upload a text-searchable PDF if one is available. |
-| Many rows say "Not addressed here — see [document]" | The solicitation points to a document you didn't upload, such as a program element or a web-hosted table of due dates. Upload it and ask the assistant to update the extraction. |
-| The classification is "Undetermined" | The solicitation doesn't settle any question with a **Yes**, and at least one answer is **Unsure**. This is expected for many private-sponsor opportunities; your sponsored programs office makes the determination. |
+| Many rows say "Not addressed here — see [document]" | The solicitation points to a document you didn't upload, such as a sponsor-wide proposal guide, a program-level call, or a web-hosted table of due dates. Upload it and ask the assistant to update the extraction. |
+| The classification is "Undetermined" | Only one indicator was found, or the solicitation leaves too much open. This is expected for many private-sponsor opportunities; your sponsored programs office makes the determination. |
 | The assistant won't say whether you're eligible, whether a cost is allowable, or how to write the proposal | This is by design. It reports what the solicitation says and leaves those decisions to the PI, the sponsored programs office, and the authorized official. |
-| Clicking a citation doesn't jump to the page | Page links work only in tools that support them. Use the printed page, PDF page, and section in the citation text. |
+| Citations in the Word document aren't links | This is by design: Word can't open your PDF at a set page. Use the PDF page number in the citation. |
 
 ---
 
-© 2026 Smith-Atlas LLC (SA-1011-V1). Licensed under the MIT License.
+© 2026 Smith-Atlas LLC (SA-1011-V2). Licensed under the MIT License.
