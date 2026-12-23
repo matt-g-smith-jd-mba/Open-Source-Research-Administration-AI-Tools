@@ -25,6 +25,9 @@ If you'd like help putting any of these tools to work, or building something new
 | [**SA-1011-V2 Solicitation Navigator**](SA-1011-V2-Solicitation%20Navigator) | Gives a preliminary Gift v. Sponsored Project classification, then extracts a funding solicitation's requirements, amendments included, into a fixed 42-element guide. Each answer cites the source file, printed page, PDF page, and section (page name and section for web pages). | A solicitation (RFP, NOFO, FOA, or BAA) and its amendments, or a link to a web-based one | A Word document with a classification and a cited 42-element requirements guide |
 | [**SA-1012-V2 Award Setup Assistant**](SA-1012-V2-Award-Setup-Assistant) | Extracts 52 award administration elements from executed grants, cooperative agreements, contracts, subawards, and their amendments. Each element shows the current value and every amendment that changed it. | The fully executed agreement and its amendments | A cited award abstract as a Word document, a system-neutral CSV, or both |
 | [**SA-1013-V2 Budget Justification Assistant**](SA-1013-V2-Budget-Justification-Assistant) | Turns a PI's completed internal budget into a sponsor-ready budget justification using the budget's exact figures. Missing or unclear information is flagged as numbered Word comments. | A completed budget (`.xlsx`), and the statement of work and sponsor guidance if available | A budget justification in Word, with comments for the PI |
+| [**SA-1018-V1 Proposal Project Planner**](SA-1018-V1-Proposal-Project-Planner) | Turns a finished Solicitation Navigator guide into a dated project plan, scheduled back from the sponsor deadline through your institution's internal deadlines. Shows the critical path, prerequisites, who leads each task, and what could get the proposal returned without review. | Your reviewed Solicitation Navigator guide, a confirmed sponsor deadline, answers to a short list of project questions, and your institution's rules in `Institution_Setup.xlsx` | An Excel workbook with a task plan, Gantt chart, and document list. On request, versions for Google Sheets, Microsoft Project, Wrike, or Smartsheet, and a calendar file for Outlook or Google Calendar once your team has reviewed the plan |
+
+**Two tools work as a pair.** The Proposal Project Planner (SA-1018) starts from the Word guide that the Solicitation Navigator (SA-1011-V2) produces, so install both if you want a project plan. Set them up as separate assistants and review the guide before you plan from it. Every other tool works on its own.
 
 ## What's in each folder
 
@@ -42,10 +45,16 @@ Some tools include extra files:
   - [`Contract-Playbooks-Company/`](SA-1009-V2-Contract-Redline-Direct/Contract-Playbooks-Company): general services, SaaS, and software services purchases; mutual NDAs; and revenue research and services contracts.
   - [`Contract-Playbooks-Public-University/`](SA-1009-V2-Contract-Redline-Direct/Contract-Playbooks-Public-University): purchases of goods, SaaS, and services with sponsored project funds; mutual NDAs; and revenue sponsored research agreements.
 - **SA-1013-V2 Budget Justification Assistant** includes an optional, example [`Budget Justification Template.md`](SA-1013-V2-Budget-Justification-Assistant/Budget%20Justification%20Template.md) for setting your institution's name, contacts, page limit, font, and section headings.
+- **SA-1018-V1 Proposal Project Planner** includes a setup workbook and samples built around a made-up deadline:
+  - [`Institution_Setup.xlsx`](SA-1018-V1-Proposal-Project-Planner/Institution_Setup.xlsx): where one person records your institution's internal deadlines, holidays, contacts, and roles. The answers in it are examples, so replace them with your own.
+  - [`Sample_Proposal_Project_Plan.xlsx`](SA-1018-V1-Proposal-Project-Planner/Sample_Proposal_Project_Plan.xlsx): a sample plan workbook.
+  - [`Sample_Proposal_Project_Plan.xml`](SA-1018-V1-Proposal-Project-Planner/Sample_Proposal_Project_Plan.xml): the same plan for Microsoft Project or Wrike.
+  - [`Sample_Proposal_Project_Plan_Smartsheet.xml`](SA-1018-V1-Proposal-Project-Planner/Sample_Proposal_Project_Plan_Smartsheet.xml): the same plan for Smartsheet.
+  - [`Sample_Proposal_Deadlines.ics`](SA-1018-V1-Proposal-Project-Planner/Sample_Proposal_Deadlines.ics): the same plan's key dates for Outlook or Google Calendar.
 
 ## What you'll need
 
-All of the tools need an AI assistant that supports **Agent Skills**. Some also need code execution, file creation, or web access turned on. Use your provider's most capable model.
+All of the tools need an AI assistant that supports **Agent Skills**. All but the Cost Allowability Assistant also need code execution, and several need file creation turned on. Web access is strongly recommended for the Cost Allowability Assistant. Use your provider's most capable model.
 
 | Tool | Code execution | File creation | Knowledge files | Setup time |
 | --- | --- | --- | --- | --- |
@@ -56,6 +65,7 @@ All of the tools need an AI assistant that supports **Agent Skills**. Some also 
 | SA-1011-V2 Solicitation Navigator | Required | Required | None (leave empty) | About 10 min |
 | SA-1012-V2 Award Setup | Required | Required | None | About 10 min |
 | SA-1013-V2 Budget Justification | Required | — | Optional: `Budget Justification Template.md` | About 10 min |
+| SA-1018-V1 Proposal Project Planner | Required | — | Your institution's rules: a completed `Institution_Setup.xlsx` | Varies: one person fills in the setup workbook once for the whole institution. The assistant can draft it from your deadline policy and holiday calendar. |
 
 **Protect your data.** You are strongly encouraged to use an **enterprise-licensed** AI tool with engineered controls, or one with a contractual commitment not to train on your content, before uploading contracts, awards, budgets, or other sensitive documents.
 
@@ -67,7 +77,7 @@ Setup works the same way for every tool. Menu names differ between AI tools, so 
 2. **Install the skill.** Download the `.skill` file (or the matching `.zip`) and add it in your AI tool's skills area, without unzipping it.
 3. **Turn on what the tool needs:** code execution, file creation, or web search, as shown in the table above.
 4. **Create a dedicated assistant** (called a Project, GPT, Gem, or agent, depending on your tool). Paste in the Name, Description, Instructions, and any conversation starters given in the tool's `Setup-Use-Instructions.md`, and make sure the skill is enabled for that assistant.
-5. **Add Knowledge files** if the tool uses them, such as playbooks, templates, or institutional policies.
+5. **Add Knowledge files** if the tool uses them, such as playbooks, templates, institutional policies, or the planner's setup workbook.
 6. **Test it** with the checks in the setup guide before your team relies on it.
 
 ## How they're built
@@ -76,17 +86,18 @@ The tools share a few design principles:
 
 - **The human makes the final call.** Every tool keeps a qualified person in the loop and says so in its output. None of them approve, sign, submit, or decide anything on their own.
 - **Answers you can check.** Wherever a tool relies on a source, it cites it precisely (the regulation subsection, the solicitation page, the playbook rule) so you can verify it quickly.
-- **No guessing.** When a document is silent, the tools say so ("Not specified," "N/A," or a comment for the PI) instead of filling the gap with a typical value.
-- **Your rules, not generic ones.** Contract tools enforce the positions in *your* playbook. Policy, award, and budget tools work from the documents *you* provide.
+- **No guessing.** When a document is silent, the tools say so ("Not specified," "N/A," or a comment for the PI) or ask you, instead of filling the gap with a typical value.
+- **Your rules, not generic ones.** Contract tools enforce the positions in *your* playbook. The project planner schedules around *your* internal deadlines and holidays. Policy, award, and budget tools work from the documents *you* provide.
 - **Works with the AI you already have.** Each tool is an Agent Skill you install in an AI assistant that supports them. There's no new subscription to buy.
-- **Real files, checked by code.** Where a tool produces Word or CSV files, scripts inside the skill build them and check the result before delivery. Examples include tracked changes that reproduce your original exactly when rejected, totals matched against your budget, and every citation pointing to a file you uploaded.
+- **Real files, checked by code.** Where a tool produces files such as Word documents, spreadsheets, or project plans, scripts inside the skill build them and check the result before delivery. Examples include tracked changes that reproduce your original exactly when rejected, totals matched against your budget, and every citation pointing to a file you uploaded.
 - **Efficient by design.** Instructions are written to keep token usage down, and with it cost and energy use.
 
 ## Important
 
 - **These tools do not provide legal advice**, and using them does not create an attorney-client relationship. All output is AI-generated and must be reviewed by a qualified professional before you rely on it.
-- **Included playbooks and templates are starting points.** The sample contract playbooks are written for an Idaho-based company and a State of Idaho public university. Review and adapt them with your own counsel and subject matter experts, for your organization's positions, risk tolerance, and governing law, before use.
+- **Included playbooks, templates, and setup files are starting points.** The sample contract playbooks are written for an Idaho-based company (Smith-Atlas LLC is named as the Company) and a State of Idaho public university. The planner's setup workbook holds example deadlines, and its task durations are planning assumptions, not sponsor requirements. Review and adapt them with your own counsel and subject matter experts, for your organization's positions, risk tolerance, and governing law, before use.
 - **Regulatory references may not be current.** Where a tool relies on the AI model's general knowledge of regulations, it says so. Confirm current text on the eCFR, acquisition.gov, or the sponsor's site.
+- **Verify every date and requirement.** Check deadlines, project plans, and extracted requirements against the current solicitation and your institution's policy before you act on them.
 - **Provided as is.** Under the MIT License, these tools are provided without warranty of any kind.
 
 ## Need help?
@@ -102,4 +113,3 @@ Visit **[www.smith-atlas.com](https://www.smith-atlas.com)** to learn more or to
 ## License
 
 Copyright 2026 Smith-Atlas LLC. Licensed under the [MIT License](LICENSE). See the [NOTICE](NOTICE) file for attribution. If you build on these tools, we'd love to hear about it.
-
