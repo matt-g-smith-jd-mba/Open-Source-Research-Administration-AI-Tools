@@ -6,6 +6,19 @@ An attorney and research administrator with years of experience in commercial co
 
 Every tool is packaged as an **Agent Skill**: you install it in an AI assistant you already pay for, and it runs inside that subscription. There's no hosted service and no new software to buy.
 
+## Contents
+
+- [Why these tools are here](#why-these-tools-are-here)
+- [The tools](#the-tools)
+- [From solicitation to project plan: two tools that work together](#from-solicitation-to-project-plan-two-tools-that-work-together)
+- [What's in each folder](#whats-in-each-folder)
+- [What you'll need](#what-youll-need)
+- [Getting started](#getting-started)
+- [How they're built](#how-theyre-built)
+- [Important](#important)
+- [Need help?](#need-help)
+- [License](#license)
+
 ## Why these tools are here
 
 AI tools should be within reach of organizations of every size and budget. Right now, teams face two big hurdles. Enterprise software is expensive: niche tools such as contract negotiation software easily cost $1,800–$3,600 per user per year. And people need preparation before their work can change.
@@ -16,16 +29,48 @@ If you'd like help putting any of these tools to work, or building something new
 
 ## The tools
 
+### Sponsored project tools
+
+These tools follow a sponsored project through its life cycle, from reading the solicitation to managing the award. Use them together or pick only the ones you need.
+
+#### 1. Proposal preparation and submission
+
+**Start with the Solicitation Navigator, then move to the Proposal Project Planner.** The Navigator's guide is what the planner builds from. See [how the two work together](#from-solicitation-to-project-plan-two-tools-that-work-together).
+
 | Tool | What it does | You give it | You get back |
 | --- | --- | --- | --- |
-| [**SA-1006-V2 Agent Generator**](SA-1006-V2-Agent-Generator-Assistant) | Interviews you about your work and builds your own custom AI assistant, with guardrails matched to your field and organization. No prompt-writing experience needed. | Answers to a short interview, plus any SOPs, policies, or existing prompts you have | An installable Agent Skill (`.zip`) and a setup and user guide for your team |
-| [**SA-1007-V2 Policy Evaluation & Drafting Assistant**](SA-1007-V2-Policy-Evaluation-Drafting-Assistant) | Benchmarks peer and aspirational institutions' policies with precise citations, records your decision on each policy element, and drafts your policy on your own template. Screens against 2 CFR Part 200, the FAR, and NSF/NIH terms. | Two or more peer policies on the same topic; your Word policy template | A cited Word benchmarking report with a decision record, and a Word policy draft |
-| [**SA-1008-V2 Federal Cost Allowability Assistant**](SA-1008-V2-Cost-Allowability-Assistant) | Answers "can I charge this to my award?" by confirming the governing cost principles and running the allowable / allocable / reasonable test, with subsection-level citations and the edition relied on. | A question about a cost, the sponsor, and any award terms | A one-page recommendation with reasoning, risks, and citations |
-| [**SA-1009-V2 Contract Redline Direct**](SA-1009-V2-Contract-Redline-Direct) | Reviews a Word contract against a playbook you choose and returns your own file with native tracked changes and margin comments. Anything it can't apply safely becomes an "ACTION NEEDED" comment with the full suggested language. | A contract as a Word (`.docx`) file; playbooks kept in the assistant's Knowledge | Your contract with native Word tracked changes and comments |
 | [**SA-1011-V2 Solicitation Navigator**](SA-1011-V2-Solicitation%20Navigator) | Gives a preliminary Gift v. Sponsored Project classification, then extracts a funding solicitation's requirements, amendments included, into a fixed 42-element guide. Each answer cites the source file, printed page, PDF page, and section (page name and section for web pages). The guide is also the starting point for the Proposal Project Planner. | A solicitation (RFP, NOFO, FOA, or BAA) and its amendments, or a link to a web-based one | A Word document with a classification and a cited 42-element requirements guide |
-| [**SA-1012-V2 Award Setup Assistant**](SA-1012-V2-Award-Setup-Assistant) | Extracts 52 award administration elements from executed grants, cooperative agreements, contracts, subawards, and their amendments. Each element shows the current value and every amendment that changed it. | The fully executed agreement and its amendments | A cited award abstract as a Word document, a system-neutral CSV, or both |
-| [**SA-1013-V2 Budget Justification Assistant**](SA-1013-V2-Budget-Justification-Assistant) | Turns a PI's completed internal budget into a sponsor-ready budget justification using the budget's exact figures. Missing or unclear information is flagged as numbered Word comments. | A completed budget (`.xlsx`), and the statement of work and sponsor guidance if available | A budget justification in Word, with comments for the PI |
 | [**SA-1018-V1 Proposal Project Planner**](SA-1018-V1-Proposal-Project-Planner) | Turns a finished Solicitation Navigator guide into a dated project plan, scheduled back from the sponsor deadline through your institution's internal deadlines. Shows the critical path, prerequisites, who leads each task, and what could get the proposal returned without review. | Your reviewed Solicitation Navigator guide, a confirmed sponsor deadline, answers to a short list of project questions, and your institution's rules in `Institution_Setup.xlsx` | An Excel workbook with a task plan, Gantt chart, and document list. On request, versions for Google Sheets, Microsoft Project, Wrike, or Smartsheet, and a calendar file for Outlook or Google Calendar once your team has reviewed the plan |
+| [**SA-1013-V2 Budget Justification Assistant**](SA-1013-V2-Budget-Justification-Assistant) | Turns a PI's completed internal budget into a sponsor-ready budget justification using the budget's exact figures. Missing or unclear information is flagged as numbered Word comments. | A completed budget (`.xlsx`), and the statement of work and sponsor guidance if available | A budget justification in Word, with comments for the PI |
+
+#### 2. Contract review and negotiation
+
+Contract Redline Direct isn't limited to sponsored projects. It includes sample playbooks for company contracts as well as public university agreements.
+
+| Tool | What it does | You give it | You get back |
+| --- | --- | --- | --- |
+| [**SA-1009-V2 Contract Redline Direct**](SA-1009-V2-Contract-Redline-Direct) | Reviews a Word contract against a playbook you choose and returns your own file with native tracked changes and margin comments. Anything it can't apply safely becomes an "ACTION NEEDED" comment with the full suggested language. | A contract as a Word (`.docx`) file; playbooks kept in the assistant's Knowledge | Your contract with native Word tracked changes and comments |
+
+#### 3. Award setup
+
+| Tool | What it does | You give it | You get back |
+| --- | --- | --- | --- |
+| [**SA-1012-V2 Award Setup Assistant**](SA-1012-V2-Award-Setup-Assistant) | Extracts 52 award administration elements from executed grants, cooperative agreements, contracts, subawards, and their amendments. Each element shows the current value and every amendment that changed it. | The fully executed agreement and its amendments | A cited award abstract as a Word document, a system-neutral CSV, or both |
+
+#### 4. Post-award management
+
+| Tool | What it does | You give it | You get back |
+| --- | --- | --- | --- |
+| [**SA-1008-V2 Federal Cost Allowability Assistant**](SA-1008-V2-Cost-Allowability-Assistant) | Answers "can I charge this to my award?" by confirming the governing cost principles and running the allowable / allocable / reasonable test, with subsection-level citations and the edition relied on. | A question about a cost, the sponsor, and any award terms | A one-page recommendation with reasoning, risks, and citations |
+
+### General tools
+
+These tools can be used at any time and aren't tied to a stage of a sponsored project.
+
+| Tool | What it does | You give it | You get back |
+| --- | --- | --- | --- |
+| [**SA-1007-V2 Policy Evaluation & Drafting Assistant**](SA-1007-V2-Policy-Evaluation-Drafting-Assistant) | Benchmarks peer and aspirational institutions' policies with precise citations, records your decision on each policy element, and drafts your policy on your own template. Screens against 2 CFR Part 200, the FAR, and NSF/NIH terms. | Two or more peer policies on the same topic; your Word policy template | A cited Word benchmarking report with a decision record, and a Word policy draft |
+| [**SA-1006-V2 Agent Generator**](SA-1006-V2-Agent-Generator-Assistant) | Interviews you about your work and builds your own custom AI assistant, with guardrails matched to your field and organization. No prompt-writing experience needed. | Answers to a short interview, plus any SOPs, policies, or existing prompts you have | An installable Agent Skill (`.zip`) and a setup and user guide for your team |
 
 ## From solicitation to project plan: two tools that work together
 
@@ -71,16 +116,16 @@ Every tool folder follows the same pattern:
 
 Some tools include extra files:
 
-- **SA-1009-V2 Contract Redline Direct** includes two sets of sample playbooks as Markdown files:
-  - [`Contract-Playbooks-Company/`](SA-1009-V2-Contract-Redline-Direct/Contract-Playbooks-Company): general services, SaaS, and software services purchases; mutual NDAs; and revenue research and services contracts.
-  - [`Contract-Playbooks-Public-University/`](SA-1009-V2-Contract-Redline-Direct/Contract-Playbooks-Public-University): purchases of goods, SaaS, and services with sponsored project funds; mutual NDAs; and revenue sponsored research agreements.
-- **SA-1013-V2 Budget Justification Assistant** includes an optional, example [`Budget Justification Template.md`](SA-1013-V2-Budget-Justification-Assistant/Budget%20Justification%20Template.md) for setting your institution's name, contacts, page limit, font, and section headings.
 - **SA-1018-V1 Proposal Project Planner** includes a setup workbook and samples built around a made-up deadline:
   - [`Institution_Setup.xlsx`](SA-1018-V1-Proposal-Project-Planner/Institution_Setup.xlsx): where one person records your institution's internal deadlines, holidays, contacts, and roles. The answers in it are examples, so replace them with your own.
   - [`Sample_Proposal_Project_Plan.xlsx`](SA-1018-V1-Proposal-Project-Planner/Sample_Proposal_Project_Plan.xlsx): a sample plan workbook.
   - [`Sample_Proposal_Project_Plan.xml`](SA-1018-V1-Proposal-Project-Planner/Sample_Proposal_Project_Plan.xml): the same plan for Microsoft Project or Wrike.
   - [`Sample_Proposal_Project_Plan_Smartsheet.xml`](SA-1018-V1-Proposal-Project-Planner/Sample_Proposal_Project_Plan_Smartsheet.xml): the same plan for Smartsheet.
   - [`Sample_Proposal_Deadlines.ics`](SA-1018-V1-Proposal-Project-Planner/Sample_Proposal_Deadlines.ics): the same plan's key dates for Outlook or Google Calendar.
+- **SA-1013-V2 Budget Justification Assistant** includes an optional, example [`Budget Justification Template.md`](SA-1013-V2-Budget-Justification-Assistant/Budget%20Justification%20Template.md) for setting your institution's name, contacts, page limit, font, and section headings.
+- **SA-1009-V2 Contract Redline Direct** includes two sets of sample playbooks as Markdown files:
+  - [`Contract-Playbooks-Company/`](SA-1009-V2-Contract-Redline-Direct/Contract-Playbooks-Company): general services, SaaS, and software services purchases; mutual NDAs; and revenue research and services contracts.
+  - [`Contract-Playbooks-Public-University/`](SA-1009-V2-Contract-Redline-Direct/Contract-Playbooks-Public-University): purchases of goods, SaaS, and services with sponsored project funds; mutual NDAs; and revenue sponsored research agreements.
 
 ## What you'll need
 
@@ -88,14 +133,14 @@ All of the tools need an AI assistant that supports **Agent Skills**. All but th
 
 | Tool | Code execution | File creation | Knowledge files | Setup time |
 | --- | --- | --- | --- | --- |
-| SA-1006-V2 Agent Generator | Required | Required | None | About 10 min |
-| SA-1007-V2 Policy Evaluation & Drafting | Required | — | Recommended: your Word policy template (`Template_*.docx`) and writing guides (`Guide_*`) | About 15 min |
-| SA-1008-V2 Cost Allowability | — | — | Optional: Prior Approval Matrix, CAS practices, institutional policies. Web search or fetch strongly recommended. | About 20 min |
-| SA-1009-V2 Contract Redline Direct | Required | Required | Required: your `Rules_*.md` playbooks | About 10 min |
 | SA-1011-V2 Solicitation Navigator | Required | Required | None (leave empty) | About 10 min |
-| SA-1012-V2 Award Setup | Required | Required | Required | About 10 min |
-| SA-1013-V2 Budget Justification | Required | Required | Optional: `Budget Justification Template.md` | About 10 min |
-| SA-1018-V1 Proposal Project Planner | Required | Required | Your institution's rules: a completed `Institution_Setup.xlsx` | Varies: one person fills in the setup workbook once for the whole institution. The assistant can draft it from your deadline policy and holiday calendar. |
+| SA-1018-V1 Proposal Project Planner | Required | — | Your institution's rules: a completed `Institution_Setup.xlsx` | Varies: one person fills in the setup workbook once for the whole institution. The assistant can draft it from your deadline policy and holiday calendar. |
+| SA-1013-V2 Budget Justification | Required | — | Optional: `Budget Justification Template.md` | About 10 min |
+| SA-1009-V2 Contract Redline Direct | Required | Required | Required: your `Rules_*.md` playbooks | About 10 min |
+| SA-1012-V2 Award Setup | Required | Required | None | About 10 min |
+| SA-1008-V2 Cost Allowability | — | — | Optional: Prior Approval Matrix, CAS practices, institutional policies. Web search or fetch strongly recommended. | About 20 min |
+| SA-1007-V2 Policy Evaluation & Drafting | Required | — | Recommended: your Word policy template (`Template_*.docx`) and writing guides (`Guide_*`) | About 15 min |
+| SA-1006-V2 Agent Generator | Required | Required | None | About 10 min |
 
 **Protect your data.** You are strongly encouraged to use an **enterprise-licensed** AI tool with engineered controls, or one with a contractual commitment not to train on your content, before uploading contracts, awards, budgets, or other sensitive documents.
 
