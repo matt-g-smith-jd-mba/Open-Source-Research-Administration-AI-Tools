@@ -22,12 +22,42 @@ If you'd like help putting any of these tools to work, or building something new
 | [**SA-1007-V2 Policy Evaluation & Drafting Assistant**](SA-1007-V2-Policy-Evaluation-Drafting-Assistant) | Benchmarks peer and aspirational institutions' policies with precise citations, records your decision on each policy element, and drafts your policy on your own template. Screens against 2 CFR Part 200, the FAR, and NSF/NIH terms. | Two or more peer policies on the same topic; your Word policy template | A cited Word benchmarking report with a decision record, and a Word policy draft |
 | [**SA-1008-V2 Federal Cost Allowability Assistant**](SA-1008-V2-Cost-Allowability-Assistant) | Answers "can I charge this to my award?" by confirming the governing cost principles and running the allowable / allocable / reasonable test, with subsection-level citations and the edition relied on. | A question about a cost, the sponsor, and any award terms | A one-page recommendation with reasoning, risks, and citations |
 | [**SA-1009-V2 Contract Redline Direct**](SA-1009-V2-Contract-Redline-Direct) | Reviews a Word contract against a playbook you choose and returns your own file with native tracked changes and margin comments. Anything it can't apply safely becomes an "ACTION NEEDED" comment with the full suggested language. | A contract as a Word (`.docx`) file; playbooks kept in the assistant's Knowledge | Your contract with native Word tracked changes and comments |
-| [**SA-1011-V2 Solicitation Navigator**](SA-1011-V2-Solicitation%20Navigator) | Gives a preliminary Gift v. Sponsored Project classification, then extracts a funding solicitation's requirements, amendments included, into a fixed 42-element guide. Each answer cites the source file, printed page, PDF page, and section (page name and section for web pages). | A solicitation (RFP, NOFO, FOA, or BAA) and its amendments, or a link to a web-based one | A Word document with a classification and a cited 42-element requirements guide |
+| [**SA-1011-V2 Solicitation Navigator**](SA-1011-V2-Solicitation%20Navigator) | Gives a preliminary Gift v. Sponsored Project classification, then extracts a funding solicitation's requirements, amendments included, into a fixed 42-element guide. Each answer cites the source file, printed page, PDF page, and section (page name and section for web pages). The guide is also the starting point for the Proposal Project Planner. | A solicitation (RFP, NOFO, FOA, or BAA) and its amendments, or a link to a web-based one | A Word document with a classification and a cited 42-element requirements guide |
 | [**SA-1012-V2 Award Setup Assistant**](SA-1012-V2-Award-Setup-Assistant) | Extracts 52 award administration elements from executed grants, cooperative agreements, contracts, subawards, and their amendments. Each element shows the current value and every amendment that changed it. | The fully executed agreement and its amendments | A cited award abstract as a Word document, a system-neutral CSV, or both |
 | [**SA-1013-V2 Budget Justification Assistant**](SA-1013-V2-Budget-Justification-Assistant) | Turns a PI's completed internal budget into a sponsor-ready budget justification using the budget's exact figures. Missing or unclear information is flagged as numbered Word comments. | A completed budget (`.xlsx`), and the statement of work and sponsor guidance if available | A budget justification in Word, with comments for the PI |
 | [**SA-1018-V1 Proposal Project Planner**](SA-1018-V1-Proposal-Project-Planner) | Turns a finished Solicitation Navigator guide into a dated project plan, scheduled back from the sponsor deadline through your institution's internal deadlines. Shows the critical path, prerequisites, who leads each task, and what could get the proposal returned without review. | Your reviewed Solicitation Navigator guide, a confirmed sponsor deadline, answers to a short list of project questions, and your institution's rules in `Institution_Setup.xlsx` | An Excel workbook with a task plan, Gantt chart, and document list. On request, versions for Google Sheets, Microsoft Project, Wrike, or Smartsheet, and a calendar file for Outlook or Google Calendar once your team has reviewed the plan |
 
-**Two tools work as a pair.** The Proposal Project Planner (SA-1018) starts from the Word guide that the Solicitation Navigator (SA-1011-V2) produces, so install both if you want a project plan. Set them up as separate assistants and review the guide before you plan from it. Every other tool works on its own.
+## From solicitation to project plan: two tools that work together
+
+The [**Solicitation Navigator**](SA-1011-V2-Solicitation%20Navigator) tells you *what* a sponsor requires. The [**Proposal Project Planner**](SA-1018-V1-Proposal-Project-Planner) turns those requirements into *who does what, by when*. The Navigator's Word guide is the planner's starting point.
+
+```mermaid
+flowchart LR
+    A["Solicitation and<br/>amendments"] --> B["Solicitation Navigator<br/>(SA-1011-V2)"]
+    B --> C["Cited Word guide,<br/>reviewed by your team"]
+    C --> D["Proposal Project Planner<br/>(SA-1018-V1)"]
+    E["Your institution's rules,<br/>sponsor deadline, and<br/>project answers"] --> D
+    D --> F["Project plan<br/>in Excel"]
+    F --> G["Calendar file,<br/>after team review"]
+```
+
+1. **Extract the requirements.** Give the Solicitation Navigator the solicitation, its amendments, and any general guide the sponsor relies on, such as NSF's PAPPG. It returns a cited, 42-element Word guide.
+2. **Review the guide.** Check it against the solicitation and save it. The plan is built from this guide, so correct any errors here first.
+3. **Build the plan.** Attach the guide in the Proposal Project Planner. Confirm the sponsor deadline and answer a short list of project questions. The planner counts back from the deadline through your institution's internal deadlines and returns an Excel workbook.
+4. **Track the work.** Your team updates the workbook, or asks for a version for Google Sheets, Microsoft Project, Wrike, or Smartsheet. Once the dates are settled, ask for a calendar file.
+5. **Update when something changes.** If an amendment comes out, run the Navigator again with it. Then give the planner the new guide and your current workbook, and ask for an updated plan.
+
+**What carries over from the guide to the plan**
+
+| In the Navigator's guide | In the planner's project plan |
+| --- | --- |
+| Required documents and their limits | A task for each document, with an owner, due date, and status |
+| Deadlines and earlier steps, such as a notice of intent | Fixed dates that the schedule works around, once you confirm the sponsor deadline |
+| Limits on how many proposals your institution may submit | An internal competition on the critical path |
+| Unusual or solicitation-specific rules | Added tasks, each showing why it's there |
+| Page and section citations | The same citations, so you can trace a requirement back to the solicitation |
+
+**Set them up as two separate assistants.** They run separately on purpose, so a person reviews the requirements before anyone plans from them. You can use the Navigator by itself, but the planner needs a finished Navigator guide. Use the current 42-element version (SA-1011-V2).
 
 ## What's in each folder
 
@@ -113,3 +143,5 @@ Visit **[www.smith-atlas.com](https://www.smith-atlas.com)** to learn more or to
 ## License
 
 Copyright 2026 Smith-Atlas LLC. Licensed under the [MIT License](LICENSE). See the [NOTICE](NOTICE) file for attribution. If you build on these tools, we'd love to hear about it.
+
+
