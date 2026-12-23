@@ -1,0 +1,470 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Smith-Atlas//Proposal Project Planner SA-1018-V1//EN
+CALSCALE:GREGORIAN
+METHOD:PUBLISH
+X-WR-CALNAME:NASA ROSES-2025 (SAMPLE\, hypothetical deadline)
+BEGIN:VEVENT
+UID:task-s1-db211426126062b7@smith-atlas.com
+DTSTAMP:20261223T173642Z
+SEQUENCE:29967456
+DTSTART;VALUE=DATE:20261221
+DTEND;VALUE=DATE:20261222
+SUMMARY:DUE: Confirm the decision to apply\, the sponsor deadline\, and th
+ e governing sponsor documents (PI)
+DESCRIPTION:Proposal: NASA ROSES-2025 (SAMPLE\, hypothetical deadline)\nTa
+ sk No. 3 in the plan\nLead: PI\nSupporting: Department administrator\nStop
+ s 42 later tasks.\nObtain the program element and Division Overview\; they
+  override these defaults. Helped by: Department administrator. Uses: Solic
+ itation and amendments.\nSource: SoS-10\, PDF p. 20\, §I(g)\nFrom the pro
+ ject plan as reviewed on Mon\, Dec 21\, 2026. This is a copy and does not 
+ update itself.
+TRANSP:TRANSPARENT
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:DUE: Confirm the decision to apply\, the sponsor deadline\, an
+ d the governing sponsor documents (PI)
+TRIGGER:-PT15H
+END:VALARM
+END:VEVENT
+BEGIN:VEVENT
+UID:task-s3-db211426126062b7@smith-atlas.com
+DTSTAMP:20261223T173642Z
+SEQUENCE:29967456
+DTSTART;VALUE=DATE:20261223
+DTEND;VALUE=DATE:20261224
+SUMMARY:DUE: Confirm eligibility and proposal limits with the sponsored pr
+ ograms office (Office of Sponsored Programs)
+DESCRIPTION:Proposal: NASA ROSES-2025 (SAMPLE\, hypothetical deadline)\nTa
+ sk No. 5 in the plan\nLead: Office of Sponsored Programs\nSupporting: PI\n
+ Cannot be completed until these are: No. 3\nStops 38 later tasks.\nInclude
+ s the China restriction and limits on funding other federal agencies. No g
+ eneral cap on proposals per institution (SoS-19\, PDF p. 29). Helped by: P
+ I.\nSource: SoS-18 to 20\, PDF pp. 28-30\, §III\nFrom the project plan as
+  reviewed on Mon\, Dec 21\, 2026. This is a copy and does not update itsel
+ f.
+TRANSP:TRANSPARENT
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:DUE: Confirm eligibility and proposal limits with the sponsore
+ d programs office (Office of Sponsored Programs)
+TRIGGER:-PT15H
+END:VALARM
+END:VEVENT
+BEGIN:VEVENT
+UID:task-s4-db211426126062b7@smith-atlas.com
+DTSTAMP:20261223T173642Z
+SEQUENCE:29967456
+DTSTART;VALUE=DATE:20261224
+DTEND;VALUE=DATE:20261225
+SUMMARY:DUE: Hold a kickoff meeting\; assign owners and dates (Department 
+ administrator)
+DESCRIPTION:Proposal: NASA ROSES-2025 (SAMPLE\, hypothetical deadline)\nTa
+ sk No. 8 in the plan\nLead: Department administrator\nSupporting: PI\; Spo
+ nsored programs office\nCannot be completed until these are: No. 4\, 5\nSt
+ ops 37 later tasks.\nHelped by: PI\, Sponsored programs office.\nFrom the 
+ project plan as reviewed on Mon\, Dec 21\, 2026. This is a copy and does n
+ ot update itself.
+TRANSP:TRANSPARENT
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:DUE: Hold a kickoff meeting\; assign owners and dates (Departm
+ ent administrator)
+TRIGGER:-PT15H
+END:VALARM
+END:VEVENT
+BEGIN:VEVENT
+UID:task-n1-db211426126062b7@smith-atlas.com
+DTSTAMP:20261223T173642Z
+SEQUENCE:29967456
+DTSTART;VALUE=DATE:20261230
+DTEND;VALUE=DATE:20261231
+SUMMARY:DUE: Outline the narrative against the required sections and revie
+ w criteria (PI)
+DESCRIPTION:Proposal: NASA ROSES-2025 (SAMPLE\, hypothetical deadline)\nTa
+ sk No. 12 in the plan\nLead: PI\nCannot be completed until these are: No. 
+ 8\nStops 19 later tasks.\nSource: SoS-56\, PDF p. 66\, Table 1\nFrom the p
+ roject plan as reviewed on Mon\, Dec 21\, 2026. This is a copy and does no
+ t update itself.
+TRANSP:TRANSPARENT
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:DUE: Outline the narrative against the required sections and r
+ eview criteria (PI)
+TRIGGER:-PT15H
+END:VALARM
+END:VEVENT
+BEGIN:VEVENT
+UID:task-k1-db211426126062b7@smith-atlas.com
+DTSTAMP:20261223T173642Z
+SEQUENCE:29967456
+DTSTART;VALUE=DATE:20261231
+DTEND;VALUE=DATE:20270101
+SUMMARY:DUE: Checkpoint 1: Confirm the outline covers every required secti
+ on and review criterion (PI)
+DESCRIPTION:Proposal: NASA ROSES-2025 (SAMPLE\, hypothetical deadline)\nTa
+ sk No. 15 in the plan\nLead: PI\nSupporting: Department administrator\; In
+ ternal reviewer\nCannot be completed until these are: No. 12\nStops 15 lat
+ er tasks.\nHelped by: Department administrator\, Internal reviewer.\nFrom 
+ the project plan as reviewed on Mon\, Dec 21\, 2026. This is a copy and do
+ es not update itself.
+TRANSP:TRANSPARENT
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:DUE: Checkpoint 1: Confirm the outline covers every required s
+ ection and review criterion (PI)
+TRIGGER:-PT15H
+END:VALARM
+END:VEVENT
+BEGIN:VEVENT
+UID:task-n2-db211426126062b7@smith-atlas.com
+DTSTAMP:20261223T173642Z
+SEQUENCE:29967456
+DTSTART;VALUE=DATE:20270128
+DTEND;VALUE=DATE:20270129
+SUMMARY:DUE: Write the first half of the narrative (PI)
+DESCRIPTION:Proposal: NASA ROSES-2025 (SAMPLE\, hypothetical deadline)\nTa
+ sk No. 19 in the plan\nLead: PI\nCannot be completed until these are: No. 
+ 15\nStops 14 later tasks.\n15 pages by default.\nSource: SoS-55\, PDF p. 6
+ 5\, Table 1\nFrom the project plan as reviewed on Mon\, Dec 21\, 2026. Thi
+ s is a copy and does not update itself.
+TRANSP:TRANSPARENT
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:DUE: Write the first half of the narrative (PI)
+TRIGGER:-PT15H
+END:VALARM
+END:VEVENT
+BEGIN:VEVENT
+UID:task-k2-db211426126062b7@smith-atlas.com
+DTSTAMP:20261223T173642Z
+SEQUENCE:29967456
+DTSTART;VALUE=DATE:20270129
+DTEND;VALUE=DATE:20270130
+SUMMARY:DUE: Checkpoint 2: Confirm at least half of the narrative is draft
+ ed\, or agree on a recovery plan (PI)
+DESCRIPTION:Proposal: NASA ROSES-2025 (SAMPLE\, hypothetical deadline)\nTa
+ sk No. 20 in the plan\nLead: PI\nSupporting: Department administrator\nCan
+ not be completed until these are: No. 19\nStops 13 later tasks.\nHelped by
+ : Department administrator.\nFrom the project plan as reviewed on Mon\, De
+ c 21\, 2026. This is a copy and does not update itself.
+TRANSP:TRANSPARENT
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:DUE: Checkpoint 2: Confirm at least half of the narrative is d
+ rafted\, or agree on a recovery plan (PI)
+TRIGGER:-PT15H
+END:VALARM
+END:VEVENT
+BEGIN:VEVENT
+UID:date-ask-nasa-to-set-up-grants-gov-only-if-not-using-nspires-db2114261
+ 26062b7@smith-atlas.com
+DTSTAMP:20261223T173642Z
+SEQUENCE:29967456
+DTSTART;VALUE=DATE:20270212
+DTEND;VALUE=DATE:20270213
+SUMMARY:DATE: Ask NASA to set up Grants.gov\, only if not using NSPIRES (N
+ ASA ROSES-2025 (SAMPLE\, hypothetical deadline))
+DESCRIPTION:Lead: Office of Sponsored Programs\nSource: SoS-31\, PDF p. 41
+ \, §IV(b)(v)\nFrom the project plan as reviewed on Mon\, Dec 21\, 2026. T
+ his is a copy and does not update itself.
+TRANSP:TRANSPARENT
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:DATE: Ask NASA to set up Grants.gov\, only if not using NSPIRE
+ S (NASA ROSES-2025 (SAMPLE\, hypothetical deadline))
+TRIGGER:-PT63H
+END:VALARM
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:DATE: Ask NASA to set up Grants.gov\, only if not using NSPIRE
+ S (NASA ROSES-2025 (SAMPLE\, hypothetical deadline))
+TRIGGER:-PT15H
+END:VALARM
+END:VEVENT
+BEGIN:VEVENT
+UID:task-n10-db211426126062b7@smith-atlas.com
+DTSTAMP:20261223T173642Z
+SEQUENCE:29967456
+DTSTART;VALUE=DATE:20270225
+DTEND;VALUE=DATE:20270226
+SUMMARY:DUE: Write the second half and complete the first draft (PI)
+DESCRIPTION:Proposal: NASA ROSES-2025 (SAMPLE\, hypothetical deadline)\nTa
+ sk No. 30 in the plan\nLead: PI\nCannot be completed until these are: No. 
+ 20\nStops 12 later tasks.\nFrom the project plan as reviewed on Mon\, Dec 
+ 21\, 2026. This is a copy and does not update itself.
+TRANSP:TRANSPARENT
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:DUE: Write the second half and complete the first draft (PI)
+TRIGGER:-PT15H
+END:VALARM
+END:VEVENT
+BEGIN:VEVENT
+UID:task-k3-db211426126062b7@smith-atlas.com
+DTSTAMP:20261223T173642Z
+SEQUENCE:29967456
+DTSTART;VALUE=DATE:20270226
+DTEND;VALUE=DATE:20270227
+SUMMARY:DUE: Checkpoint 3: Confirm the first draft is complete\, near its 
+ page limit\, and ready for review (PI)
+DESCRIPTION:Proposal: NASA ROSES-2025 (SAMPLE\, hypothetical deadline)\nTa
+ sk No. 31 in the plan\nLead: PI\nSupporting: Department administrator\nCan
+ not be completed until these are: No. 30\nStops 11 later tasks.\nHelped by
+ : Department administrator.\nFrom the project plan as reviewed on Mon\, De
+ c 21\, 2026. This is a copy and does not update itself.
+TRANSP:TRANSPARENT
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:DUE: Checkpoint 3: Confirm the first draft is complete\, near 
+ its page limit\, and ready for review (PI)
+TRIGGER:-PT15H
+END:VALARM
+END:VEVENT
+BEGIN:VEVENT
+UID:task-n3-db211426126062b7@smith-atlas.com
+DTSTAMP:20261223T173642Z
+SEQUENCE:29967456
+DTSTART;VALUE=DATE:20270303
+DTEND;VALUE=DATE:20270304
+SUMMARY:DUE: Review the draft narrative (Internal reviewer)
+DESCRIPTION:Proposal: NASA ROSES-2025 (SAMPLE\, hypothetical deadline)\nTa
+ sk No. 32 in the plan\nLead: Internal reviewer\nSupporting: PI\nCannot be 
+ completed until these are: No. 31\nStops 8 later tasks.\nHelped by: PI.\nF
+ rom the project plan as reviewed on Mon\, Dec 21\, 2026. This is a copy an
+ d does not update itself.
+TRANSP:TRANSPARENT
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:DUE: Review the draft narrative (Internal reviewer)
+TRIGGER:-PT15H
+END:VALARM
+END:VEVENT
+BEGIN:VEVENT
+UID:task-n4-db211426126062b7@smith-atlas.com
+DTSTAMP:20261223T173642Z
+SEQUENCE:29967456
+DTSTART;VALUE=DATE:20270308
+DTEND;VALUE=DATE:20270309
+SUMMARY:DUE: Revise to a complete draft narrative (PI)
+DESCRIPTION:Proposal: NASA ROSES-2025 (SAMPLE\, hypothetical deadline)\nTa
+ sk No. 36 in the plan\nLead: PI\nCannot be completed until these are: No. 
+ 32\, 33\nStops 6 later tasks.\n15 pages by default\; anonymized.\nSource: 
+ SoS-55\, PDF p. 65\, Table 1\nFrom the project plan as reviewed on Mon\, D
+ ec 21\, 2026. This is a copy and does not update itself.
+TRANSP:TRANSPARENT
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:DUE: Revise to a complete draft narrative (PI)
+TRIGGER:-PT15H
+END:VALARM
+END:VEVENT
+BEGIN:VEVENT
+UID:internal-internal-package-due-db211426126062b7@smith-atlas.com
+DTSTAMP:20261223T173642Z
+SEQUENCE:29967456
+DTSTART;VALUE=DATE:20270309
+DTEND;VALUE=DATE:20270310
+SUMMARY:INTERNAL DEADLINE 5:00 PM: Internal package due (NASA ROSES-2025 (
+ SAMPLE\, hypothetical deadline))
+DESCRIPTION:Must be final: All documents except the narrative.\nMay still 
+ be draft: Narrative (complete draft).\nFrom the project plan as reviewed o
+ n Mon\, Dec 21\, 2026. This is a copy and does not update itself.
+TRANSP:TRANSPARENT
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:INTERNAL DEADLINE 5:00 PM: Internal package due (NASA ROSES-20
+ 25 (SAMPLE\, hypothetical deadline))
+TRIGGER:-PT63H
+END:VALARM
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:INTERNAL DEADLINE 5:00 PM: Internal package due (NASA ROSES-20
+ 25 (SAMPLE\, hypothetical deadline))
+TRIGGER:-PT15H
+END:VALARM
+END:VEVENT
+BEGIN:VEVENT
+UID:task-i2-db211426126062b7@smith-atlas.com
+DTSTAMP:20261223T173642Z
+SEQUENCE:29967456
+DTSTART;VALUE=DATE:20270309
+DTEND;VALUE=DATE:20270310
+SUMMARY:DUE: Deliver the internal package to the sponsored programs office
+  (Department administrator)
+DESCRIPTION:Proposal: NASA ROSES-2025 (SAMPLE\, hypothetical deadline)\nTa
+ sk No. 40 in the plan\nLead: Department administrator\nCannot be completed
+  until these are: No. 6\, 10\, 11\, 16\, 17\, 18\, 23\, 24\, 26\, 27\, 28\
+ , 29\, 34\, 35\, 36\, 37\, 38\, 39\nStops 4 later tasks.\nFrom the project
+  plan as reviewed on Mon\, Dec 21\, 2026. This is a copy and does not upda
+ te itself.
+TRANSP:TRANSPARENT
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:DUE: Deliver the internal package to the sponsored programs of
+ fice (Department administrator)
+TRIGGER:-PT15H
+END:VALARM
+END:VEVENT
+BEGIN:VEVENT
+UID:task-i3-db211426126062b7@smith-atlas.com
+DTSTAMP:20261223T173642Z
+SEQUENCE:29967456
+DTSTART;VALUE=DATE:20270311
+DTEND;VALUE=DATE:20270312
+SUMMARY:DUE: Review the package and return comments (Office of Sponsored P
+ rograms)
+DESCRIPTION:Proposal: NASA ROSES-2025 (SAMPLE\, hypothetical deadline)\nTa
+ sk No. 41 in the plan\nLead: Office of Sponsored Programs\nSupporting: Dep
+ artment administrator\nCannot be completed until these are: No. 40\nStops 
+ 3 later tasks.\nHelped by: Department administrator.\nFrom the project pla
+ n as reviewed on Mon\, Dec 21\, 2026. This is a copy and does not update i
+ tself.
+TRANSP:TRANSPARENT
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:DUE: Review the package and return comments (Office of Sponsor
+ ed Programs)
+TRIGGER:-PT15H
+END:VALARM
+END:VEVENT
+BEGIN:VEVENT
+UID:task-n7-db211426126062b7@smith-atlas.com
+DTSTAMP:20261223T173642Z
+SEQUENCE:29967456
+DTSTART;VALUE=DATE:20270311
+DTEND;VALUE=DATE:20270312
+SUMMARY:DUE: Finalize the narrative\, resolving review comments and updati
+ ng the references (PI)
+DESCRIPTION:Proposal: NASA ROSES-2025 (SAMPLE\, hypothetical deadline)\nTa
+ sk No. 42 in the plan\nLead: PI\nCannot be completed until these are: No. 
+ 36\nStops 3 later tasks.\nFinal\, with references.\nSource: SoS-55\, PDF p
+ . 65\, Table 1\nFrom the project plan as reviewed on Mon\, Dec 21\, 2026. 
+ This is a copy and does not update itself.
+TRANSP:TRANSPARENT
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:DUE: Finalize the narrative\, resolving review comments and up
+ dating the references (PI)
+TRIGGER:-PT15H
+END:VALARM
+END:VEVENT
+BEGIN:VEVENT
+UID:internal-final-package-due-db211426126062b7@smith-atlas.com
+DTSTAMP:20261223T173642Z
+SEQUENCE:29967456
+DTSTART;VALUE=DATE:20270312
+DTEND;VALUE=DATE:20270313
+SUMMARY:INTERNAL DEADLINE 5:00 PM: Final package due (NASA ROSES-2025 (SAM
+ PLE\, hypothetical deadline))
+DESCRIPTION:Must be final: All documents\, including the narrative.\nFrom 
+ the project plan as reviewed on Mon\, Dec 21\, 2026. This is a copy and do
+ es not update itself.
+TRANSP:TRANSPARENT
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:INTERNAL DEADLINE 5:00 PM: Final package due (NASA ROSES-2025 
+ (SAMPLE\, hypothetical deadline))
+TRIGGER:-PT63H
+END:VALARM
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:INTERNAL DEADLINE 5:00 PM: Final package due (NASA ROSES-2025 
+ (SAMPLE\, hypothetical deadline))
+TRIGGER:-PT15H
+END:VALARM
+END:VEVENT
+BEGIN:VEVENT
+UID:task-i4-db211426126062b7@smith-atlas.com
+DTSTAMP:20261223T173642Z
+SEQUENCE:29967456
+DTSTART;VALUE=DATE:20270312
+DTEND;VALUE=DATE:20270313
+SUMMARY:DUE: Assemble the final files\, check format rules\, and deliver t
+ he final package (Department administrator)
+DESCRIPTION:Proposal: NASA ROSES-2025 (SAMPLE\, hypothetical deadline)\nTa
+ sk No. 44 in the plan\nLead: Department administrator\nSupporting: PI\nCan
+ not be completed until these are: No. 41\, 42\, 43\nStops 2 later tasks.\n
+ One noncompliant file can mean return without review. Check the final narr
+ ative for identifying details again. Helped by: PI. Uses: PDF software.\nS
+ ource: SoS-24 to 26\, PDF pp. 34-36\, §IV(b)(ii)\nFrom the project plan a
+ s reviewed on Mon\, Dec 21\, 2026. This is a copy and does not update itse
+ lf.
+TRANSP:TRANSPARENT
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:DUE: Assemble the final files\, check format rules\, and deliv
+ er the final package (Department administrator)
+TRIGGER:-PT15H
+END:VALARM
+END:VEVENT
+BEGIN:VEVENT
+UID:task-x1-db211426126062b7@smith-atlas.com
+DTSTAMP:20261223T173642Z
+SEQUENCE:29967456
+DTSTART;VALUE=DATE:20270315
+DTEND;VALUE=DATE:20270316
+SUMMARY:DUE: Upload the final files\, clear portal errors\, and submit (AO
+ R)
+DESCRIPTION:Proposal: NASA ROSES-2025 (SAMPLE\, hypothetical deadline)\nTa
+ sk No. 45 in the plan\nLead: AOR\nSupporting: Sponsored programs office\; 
+ Department administrator\nCannot be completed until these are: No. 44\nSto
+ ps 1 later task.\nHelped by: Sponsored programs office\, Department admini
+ strator. Uses: NSPIRES.\nSource: SoS-24\, PDF p. 34\, §IV(b)(i)\nFrom the
+  project plan as reviewed on Mon\, Dec 21\, 2026. This is a copy and does 
+ not update itself.
+TRANSP:TRANSPARENT
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:DUE: Upload the final files\, clear portal errors\, and submit
+  (AOR)
+TRIGGER:-PT15H
+END:VALARM
+END:VEVENT
+BEGIN:VEVENT
+UID:sponsor-db211426126062b7@smith-atlas.com
+DTSTAMP:20261223T173642Z
+SEQUENCE:29967456
+DTSTART;VALUE=DATE:20270316
+DTEND;VALUE=DATE:20270317
+SUMMARY:SPONSOR DEADLINE 9:59 PM MDT: NASA ROSES-2025 (SAMPLE\, hypothetic
+ al deadline)
+DESCRIPTION:Due Tue\, Mar 16\, 2027\, 11:59 PM Eastern Time.\nIn your time
+  zone: Tue\, Mar 16\, 2027\, 9:59 PM.\nFrom the project plan as reviewed o
+ n Mon\, Dec 21\, 2026. This is a copy and does not update itself.
+TRANSP:TRANSPARENT
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:SPONSOR DEADLINE 9:59 PM MDT: NASA ROSES-2025 (SAMPLE\, hypoth
+ etical deadline)
+TRIGGER:-PT159H
+END:VALARM
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:SPONSOR DEADLINE 9:59 PM MDT: NASA ROSES-2025 (SAMPLE\, hypoth
+ etical deadline)
+TRIGGER:-PT15H
+END:VALARM
+END:VEVENT
+BEGIN:VEVENT
+UID:task-x2-db211426126062b7@smith-atlas.com
+DTSTAMP:20261223T173642Z
+SEQUENCE:29967456
+DTSTART;VALUE=DATE:20270316
+DTEND;VALUE=DATE:20270317
+SUMMARY:DUE: Confirm receipt and save the confirmation (Department adminis
+ trator)
+DESCRIPTION:Proposal: NASA ROSES-2025 (SAMPLE\, hypothetical deadline)\nTa
+ sk No. 46 in the plan\nLead: Department administrator\nCannot be completed
+  until these are: No. 45\nUses: NSPIRES.\nSource: SoS-23\, PDF p. 33\, §I
+ V(b)(i)\nFrom the project plan as reviewed on Mon\, Dec 21\, 2026. This is
+  a copy and does not update itself.
+TRANSP:TRANSPARENT
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:DUE: Confirm receipt and save the confirmation (Department adm
+ inistrator)
+TRIGGER:-PT15H
+END:VALARM
+END:VEVENT
+END:VCALENDAR
