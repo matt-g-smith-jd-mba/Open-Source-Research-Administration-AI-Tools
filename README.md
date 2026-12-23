@@ -93,9 +93,9 @@ All of the tools need an AI assistant that supports **Agent Skills**. All but th
 | SA-1008-V2 Cost Allowability | — | — | Optional: Prior Approval Matrix, CAS practices, institutional policies. Web search or fetch strongly recommended. | About 20 min |
 | SA-1009-V2 Contract Redline Direct | Required | Required | Required: your `Rules_*.md` playbooks | About 10 min |
 | SA-1011-V2 Solicitation Navigator | Required | Required | None (leave empty) | About 10 min |
-| SA-1012-V2 Award Setup | Required | Required | None | About 10 min |
-| SA-1013-V2 Budget Justification | Required | — | Optional: `Budget Justification Template.md` | About 10 min |
-| SA-1018-V1 Proposal Project Planner | Required | — | Your institution's rules: a completed `Institution_Setup.xlsx` | Varies: one person fills in the setup workbook once for the whole institution. The assistant can draft it from your deadline policy and holiday calendar. |
+| SA-1012-V2 Award Setup | Required | Required | Required | About 10 min |
+| SA-1013-V2 Budget Justification | Required | Required | Optional: `Budget Justification Template.md` | About 10 min |
+| SA-1018-V1 Proposal Project Planner | Required | Required | Your institution's rules: a completed `Institution_Setup.xlsx` | Varies: one person fills in the setup workbook once for the whole institution. The assistant can draft it from your deadline policy and holiday calendar. |
 
 **Protect your data.** You are strongly encouraged to use an **enterprise-licensed** AI tool with engineered controls, or one with a contractual commitment not to train on your content, before uploading contracts, awards, budgets, or other sensitive documents.
 
