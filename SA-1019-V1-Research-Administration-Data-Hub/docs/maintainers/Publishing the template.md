@@ -45,6 +45,6 @@ upload `template.xlsx` to Drive and open it as a Google Sheet, then do step 3 be
    `npm run verify-pages` and `npm run verify-custom`.
 3. Push, then create a GitHub release whose tag is **`data-hub-v<version>`** (for example `data-hub-v1.0.1`). The
    prefix matters: this repository holds several tools, and the Data Hub only looks at releases tagged `data-hub-v…`.
-   Attach `data-hub-assistant.zip` (zip `skill/data-hub-assistant`). The notes should say what changed; institutions
+   Attach `data-hub-assistant.zip` (zip `skill/data-hub-assistant`, leaving out the .zip and .skill files inside it), and copy it into that folder as both `data-hub-assistant.zip` and `data-hub-assistant.skill`. The notes should say what changed; institutions
    install it with **Data Hub › Install update…**, or by hand as the setup guide's section 10 describes.
 4. Rebuild the template (steps above) so new copies start on the new version.
