@@ -33,19 +33,38 @@ function compareVersions_(a, b) {
   return 0;
 }
 
-/** The newest Data Hub release on GitHub: { version, tag, name, notes, url }, or null. */
+/**
+ * The newest Data Hub release: { version, tag, name, notes, url }, or null.
+ *
+ * Read from release.json on the repository's main branch (raw.githubusercontent.com), not from the GitHub API:
+ * Apps Script shares its internet addresses with many other scripts, so GitHub's limit for unsigned API calls is
+ * often already used up and the API answers 403. Release notes come from the API when it answers, and are
+ * skipped when it doesn't.
+ */
 function latestRelease_() {
   const repo = readConfig_().settings.releaseRepo;
-  const res = UrlFetchApp.fetch('https://api.github.com/repos/' + repo + '/releases?per_page=50',
-    { muteHttpExceptions: true, headers: { Accept: 'application/vnd.github+json' } });
-  if (res.getResponseCode() !== 200) throw new Error('Could not reach GitHub (' + res.getResponseCode() + ') for ' + repo + '.');
-  const list = JSON.parse(res.getContentText())
-    .filter(r => !r.draft && !r.prerelease && String(r.tag_name).indexOf(UPDATE.TAG_PREFIX) === 0)
-    .map(r => ({ version: String(r.tag_name).slice(UPDATE.TAG_PREFIX.length), tag: r.tag_name, name: r.name || r.tag_name, notes: String(r.body || ''), url: r.html_url }));
-  list.sort((a, b) => compareVersions_(b.version, a.version));
-  const latest = list[0] || null;
-  PropertiesService.getScriptProperties().setProperty('LATEST_RELEASE', JSON.stringify(latest ? { version: latest.version, checked: new Date().toISOString() } : {}));
-  return latest;
+  const url = 'https://raw.githubusercontent.com/' + repo + '/main/' + UPDATE.PATH + '/release.json';
+  const res = UrlFetchApp.fetch(url, { muteHttpExceptions: true });
+  const code = res.getResponseCode();
+  if (code === 404) { saveLatest_(null); return null; }
+  if (code !== 200) throw new Error('Could not reach GitHub (' + code + ') for ' + repo + '. Try again in a few minutes.');
+  let manifest;
+  try { manifest = JSON.parse(res.getContentText()); } catch (e) { throw new Error('The release file on GitHub could not be read.'); }
+  if (manifest.product !== 'data-hub' || !manifest.version) throw new Error('The release file on GitHub is not a Data Hub release.');
+  const tag = UPDATE.TAG_PREFIX + manifest.version;
+  const rel = { version: String(manifest.version), tag, name: 'Data Hub ' + manifest.version, notes: String(manifest.notes || ''),
+    url: 'https://github.com/' + repo + '/releases/tag/' + tag };
+  try {
+    const api = UrlFetchApp.fetch('https://api.github.com/repos/' + repo + '/releases/tags/' + encodeURIComponent(tag),
+      { muteHttpExceptions: true, headers: { Accept: 'application/vnd.github+json' } });
+    if (api.getResponseCode() === 200) { const r = JSON.parse(api.getContentText()); rel.name = r.name || rel.name; rel.notes = String(r.body || rel.notes); }
+  } catch (e) { /* notes are optional */ }
+  saveLatest_(rel);
+  return rel;
+}
+
+function saveLatest_(rel) {
+  PropertiesService.getScriptProperties().setProperty('LATEST_RELEASE', JSON.stringify(rel ? { version: rel.version, checked: new Date().toISOString() } : { checked: new Date().toISOString() }));
 }
 
 function menuCheckUpdates() {
@@ -64,12 +83,17 @@ function menuCheckUpdates() {
 function releaseFiles_(rel) {
   const repo = readConfig_().settings.releaseRepo;
   const base = 'https://raw.githubusercontent.com/' + repo + '/' + encodeURIComponent(rel.tag) + '/' + UPDATE.PATH + '/';
+  const main = 'https://raw.githubusercontent.com/' + repo + '/main/' + UPDATE.PATH + '/';
+  let from = base;
   const get = file => {
-    const r = UrlFetchApp.fetch(base + encodeURIComponent(file), { muteHttpExceptions: true });
+    const r = UrlFetchApp.fetch(from + encodeURIComponent(file), { muteHttpExceptions: true });
     if (r.getResponseCode() !== 200) throw new Error('Could not download ' + file + ' from GitHub (' + r.getResponseCode() + ').');
     return r.getContentText('UTF-8');
   };
-  const manifest = JSON.parse(get('release.json'));
+  // The files of the tagged release; if the tag isn't published yet, the same version on the main branch.
+  let manifest;
+  try { manifest = JSON.parse(get('release.json')); } catch (e) { from = main; manifest = JSON.parse(get('release.json')); }
+  if (String(manifest.version) !== String(rel.version)) throw new Error('GitHub holds version ' + manifest.version + ', not ' + rel.version + '. Try again in a few minutes.');
   if (manifest.product !== 'data-hub') throw new Error('The release does not look like a Data Hub release.');
   return manifest.files.map(f => {
     const source = get(f.file);

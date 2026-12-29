@@ -50,7 +50,13 @@ if (fs.existsSync(page)) {
   const crypto = require('crypto');
   const version = /VERSION\s*[:=]\s*'([^']+)'/.exec(files['Engine.gs'])[1];
   const type = n => (n.endsWith('.gs') ? 'SERVER_JS' : n.endsWith('.html') ? 'HTML' : 'JSON');
-  files['release.json'] = JSON.stringify({ product: 'data-hub', version,
+  const notesFile = path.join(__dirname, '..', 'docs', 'maintainers', 'Release notes.md');
+  let notes = '';
+  if (fs.existsSync(notesFile)) {
+    const m = new RegExp('^## ' + version.replace(/\./g, '\\.') + '\\b[^\\n]*\\n([\\s\\S]*?)(?=^## |$(?![\\s\\S]))', 'm').exec(fs.readFileSync(notesFile, 'utf8'));
+    notes = m ? m[1].trim() : '';
+  }
+  files['release.json'] = JSON.stringify({ product: 'data-hub', version, notes,
     files: Object.keys(files).filter(n => n !== 'release.json').sort().map(n => ({ name: n.replace(/\.(gs|html|json)$/, ''), type: type(n), file: n,
       sha256: crypto.createHash('sha256').update(files[n], 'utf8').digest('hex') })) }, null, 2) + '\n';
 }

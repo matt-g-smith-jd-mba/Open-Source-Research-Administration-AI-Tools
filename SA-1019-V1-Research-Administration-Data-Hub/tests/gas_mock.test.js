@@ -520,13 +520,14 @@ test('Install update downloads a release, backs up the code, replaces our files 
     opt = opt || {};
     calls.push((opt.method || 'get').toUpperCase() + ' ' + url.replace(/^https:\/\/[^/]+/, ''));
     const ok = body => ({ getResponseCode: () => 200, getContentText: () => (typeof body === 'string' ? body : JSON.stringify(body)) });
-    if (/api\.github\.com/.test(url)) return ok([{ tag_name: 'other-tool-v9.0.0', draft: false, prerelease: false },
-      { tag_name: 'data-hub-v9.9.9', name: 'Data Hub 9.9.9', body: 'New things.', draft: false, prerelease: false, html_url: 'https://github.com/x' },
-      { tag_name: 'data-hub-v9.9.8', draft: false, prerelease: false }]);
+    // GitHub's API is often rate-limited for Apps Script: the Data Hub must not depend on it.
+    if (/api\.github\.com/.test(url)) return { getResponseCode: () => 403, getContentText: () => '{"message":"API rate limit exceeded"}' };
     if (/raw\.githubusercontent\.com/.test(url)) {
-      assert.ok(url.indexOf('/data-hub-v9.9.9/SA-1019-V1-Research-Administration-Data-Hub/dist/google/') > 0, 'downloads from the release tag');
+      assert.ok(/\/(main|data-hub-v9\.9\.9)\/SA-1019-V1-Research-Administration-Data-Hub\/dist\/google\//.test(url), 'reads main or the release tag: ' + url);
       const f = decodeURIComponent(url.split('/').pop());
       let t = fs.readFileSync(path.join(DIST, f), 'utf8');
+      if (f === 'release.json') { const j = JSON.parse(t); j.version = '9.9.9'; t = JSON.stringify(j); }
+      if (/\/main\//.test(url) && f !== 'release.json') throw new Error('files come from the tag');
       if (corrupt && f === 'Engine.gs') t = t.slice(0, 100);
       return ok(t);
     }

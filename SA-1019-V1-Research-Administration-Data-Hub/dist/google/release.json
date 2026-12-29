@@ -1,6 +1,7 @@
 {
   "product": "data-hub",
   "version": "1.0.0",
+  "notes": "First release.",
   "files": [
     {
       "name": "Dashboard",
@@ -48,7 +49,7 @@
       "name": "Update",
       "type": "SERVER_JS",
       "file": "Update.gs",
-      "sha256": "22f1c8c3d9fd5175eb899611da49ee67f0095943b9452a3a4171ba39ee3b84e4"
+      "sha256": "e740b4e54946261dccb7942c20edc5d29cdc778bb859627eaed701b531258451"
     },
     {
       "name": "appsscript",
