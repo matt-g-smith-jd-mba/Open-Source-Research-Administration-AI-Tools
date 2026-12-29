@@ -127,7 +127,7 @@ The assistant answers questions in plain English from the AI copy, and attaches 
 
 1. **The AI copy.** It is written after each load, next to the workbook, as "*Workbook name* (AI copy)". Its link is on **Settings › AI copy file**. To write it now: **Data Hub › Write the AI copy now**.
 2. **Choose what the assistant can see.** On the Data Dictionary, set **Assistant sees** to **No** for any field to keep out, for example PI. The next AI copy leaves it blank.
-3. **In Claude:** open **Plugins**, choose **Add › Upload plugin**, and upload `data-hub-assistant.zip` from the release. On Team and Enterprise plans an owner may need to allow plugins and skills.
+3. **In Claude:** open **Plugins**, choose **Add › Upload plugin**, and upload `data-hub-assistant.skill` (or `data-hub-assistant.zip`; they are the same). Both are in the repository's `skill/data-hub-assistant` folder and attached to each release. On Team and Enterprise plans an owner may need to allow plugins and skills.
 4. **Connect Google Drive** in Claude, with an account that can open the AI copy.
 5. **Make a project** named "Data Hub Assistant" with these instructions:
    > Answer questions about research administration numbers with the Data Hub Assistant skill. The data is the Google Sheet "*Workbook name* (AI copy)" in Google Drive. Every number comes from the skill's scripts, with its verification workbook attached.
