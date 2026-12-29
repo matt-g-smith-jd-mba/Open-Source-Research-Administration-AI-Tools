@@ -4,7 +4,8 @@ A free, open-source reporting hub for sponsored research offices: a Google Sheet
 proposal-system and financial-system exports each morning, a dashboard for leaders, and an AI assistant skill
 that answers questions with a verification workbook behind every number.
 
-> **Version 1.0.0.** **Get the template:** TEMPLATE_COPY_LINK (opens a copy in your Google Drive, with the code inside).
+> **Version 1.0.0.** **Get the template:** [TEMPLATE_COPY_LINK](https://docs.google.com/spreadsheets/d/1fcQ1U1FTSqX-vVAnOsFuE8KzQepqOtb730hjog9PJfo/copy)<img width="468" height="44" alt="image" src="https://github.com/user-attachments/assets/b0a6ad14-8b31-452a-8b09-009499b337d2" />
+ (opens a copy in your Google Drive, with the code inside).
 > Then follow the setup and administration guide.
 
 ## Guides
