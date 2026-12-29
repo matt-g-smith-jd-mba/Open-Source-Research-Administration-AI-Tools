@@ -4,13 +4,14 @@ This repository holds free, open-source AI tools from [Smith-Atlas LLC](https://
 
 An attorney and research administrator with years of experience in commercial contracting and research administration designed each tool. They're released under the [MIT License](LICENSE), so you can use, adapt, and build on them for free.
 
-Every tool is packaged as an **Agent Skill**: you install it in an AI assistant you already pay for, and it runs inside that subscription. There's no hosted service and no new software to buy.
+Most of the tools are packaged as an **Agent Skill**: you install it in an AI assistant you already pay for, and it runs inside that subscription. The Research Administration Data Hub is a Google Sheets template and dashboard that runs in your institution's own Google Workspace, with an Agent Skill for asking questions about your data. There's no hosted service and no new software to buy.
 
 ## Contents
 
 - [Why these tools are here](#why-these-tools-are-here)
 - [The tools](#the-tools)
 - [From solicitation to project plan: two tools that work together](#from-solicitation-to-project-plan-two-tools-that-work-together)
+- [The Data Hub: reporting for your whole portfolio](#the-data-hub-reporting-for-your-whole-portfolio)
 - [What's in each folder](#whats-in-each-folder)
 - [What you'll need](#what-youll-need)
 - [Getting started](#getting-started)
@@ -63,6 +64,14 @@ Contract Redline Direct isn't limited to sponsored projects. It includes sample 
 | --- | --- | --- | --- |
 | [**SA-1008-V2 Federal Cost Allowability Assistant**](SA-1008-V2-Cost-Allowability-Assistant) | Answers "can I charge this to my award?" by confirming the governing cost principles and running the allowable / allocable / reasonable test, with subsection-level citations and the edition relied on. | A question about a cost, the sponsor, and any award terms | A one-page recommendation with reasoning, risks, and citations |
 
+### Portfolio reporting
+
+This tool looks across all of your institution's sponsored projects instead of one at a time. See [how the Data Hub works](#the-data-hub-reporting-for-your-whole-portfolio).
+
+| Tool | What it does | You give it | You get back |
+| --- | --- | --- | --- |
+| [**SA-1019-V1 Research Administration Data Hub**](SA-1019-V1-Research-Administration-Data-Hub) | Loads your proposal-system and financial-system exports into a Google Sheet each morning, checks them, and feeds a dashboard for leaders. The Data Hub Assistant, an Agent Skill, answers questions about the numbers in plain English. | Exports of awards, submissions, projects, and expenditures (InfoEd and Oracle column names are built in, or use your own), and a list of departments and colleges | A web dashboard with chart downloads that include the formulas and rows behind them, and answers that come with a verification workbook |
+
 ### General tools
 
 These tools can be used at any time and aren't tied to a stage of a sponsored project.
@@ -104,9 +113,23 @@ flowchart LR
 
 **Set them up as two separate assistants.** They run separately on purpose, so a person reviews the requirements before anyone plans from them. You can use the Navigator by itself, but the planner needs a finished Navigator guide. Use the current 42-element version (SA-1011-V2).
 
+## The Data Hub: reporting for your whole portfolio
+
+The [**Research Administration Data Hub**](SA-1019-V1-Research-Administration-Data-Hub) answers questions such as "What are our expenditures this year compared with last year?" and "Which sponsors gave us the most award dollars?" It has three parts:
+
+1. **The template Sheet** loads your newest exports from a Google Drive folder each morning, adds fields such as fiscal year and college, and runs automatic checks.
+2. **The dashboard** is a web page you publish from your copy and share within your institution. It covers proposals, awards, expenditures, portfolio health (such as awards ending soon and unspent balances), and a timeline of active awards.
+3. **The Data Hub Assistant** is optional. It's an Agent Skill that answers from a separate **AI copy** of the data, and you choose which fields that copy leaves out.
+
+You don't need to write code to install it, change it, or add your own data and charts. The template opens with made-up data for "Example University," so you can try it before you load anything.
+
+- **Get the template:** [Make a copy of the Data Hub template](https://docs.google.com/spreadsheets/d/1fcQ1U1FTSqX-vVAnOsFuE8KzQepqOtb730hjog9PJfo/copy)
+- **Install and run it:** [Setup and administration guide](SA-1019-V1-Research-Administration-Data-Hub/docs/Setup%20and%20administration%20guide.md)
+- **Use the dashboard and assistant:** [User guide](SA-1019-V1-Research-Administration-Data-Hub/docs/User%20guide.md)
+
 ## What's in each folder
 
-Every tool folder follows the same pattern:
+Every tool folder except the Data Hub's follows the same pattern:
 
 | File | What it is |
 | --- | --- |
@@ -127,9 +150,19 @@ Some tools include extra files:
   - [`Contract-Playbooks-Company/`](SA-1009-V2-Contract-Redline-Direct/Contract-Playbooks-Company): general services, SaaS, and software services purchases; mutual NDAs; and revenue research and services contracts.
   - [`Contract-Playbooks-Public-University/`](SA-1009-V2-Contract-Redline-Direct/Contract-Playbooks-Public-University): purchases of goods, SaaS, and services with sponsored project funds; mutual NDAs; and revenue sponsored research agreements.
 
+The **SA-1019-V1 Research Administration Data Hub** folder is organized differently, because it holds a template's source code as well as a skill:
+
+| File or folder | What it is |
+| --- | --- |
+| [`README.md`](SA-1019-V1-Research-Administration-Data-Hub/README.md) | What the Data Hub is, the template link, and notes for developers. Start here. |
+| [`docs/`](SA-1019-V1-Research-Administration-Data-Hub/docs) | The setup and administration guide and the user guide. |
+| [`skill/data-hub-assistant/`](SA-1019-V1-Research-Administration-Data-Hub/skill/data-hub-assistant) | The Data Hub Assistant skill, as `data-hub-assistant.skill` and `data-hub-assistant.zip`. Use whichever your AI tool accepts, without unzipping it. |
+| [`sample-data/`](SA-1019-V1-Research-Administration-Data-Hub/sample-data) | Made-up exports for "Example University." |
+| `src/`, `dist/`, `tools/`, `tests/` | The code behind the template, for developers. You don't need these to use the Data Hub: the template already has the code inside. |
+
 ## What you'll need
 
-All of the tools need an AI assistant that supports **Agent Skills**. All but the Cost Allowability Assistant also need code execution, and several need file creation turned on. Web access is strongly recommended for the Cost Allowability Assistant. Use your provider's most capable model.
+All of the tools need an AI assistant that supports **Agent Skills**, except the Data Hub's Sheet and dashboard, which need Google Workspace and work without AI. All but the Cost Allowability Assistant also need code execution, and several need file creation turned on. Web access is strongly recommended for the Cost Allowability Assistant. Use your provider's most capable model.
 
 | Tool | Code execution | File creation | Knowledge files | Setup time |
 | --- | --- | --- | --- | --- |
@@ -139,14 +172,17 @@ All of the tools need an AI assistant that supports **Agent Skills**. All but th
 | SA-1009-V2 Contract Redline Direct | Required | Required | Required: your `Rules_*.md` playbooks | About 10 min |
 | SA-1012-V2 Award Setup | Required | Required | None | About 10 min |
 | SA-1008-V2 Cost Allowability | — | — | Optional: Prior Approval Matrix, CAS practices, institutional policies. Web search or fetch strongly recommended. | About 20 min |
+| SA-1019-V1 Data Hub | For the assistant only | For the assistant only | None. The assistant reads the AI copy through a Google Drive connection or as an attachment. | About 2 hours, mostly waiting for the first load |
 | SA-1007-V2 Policy Evaluation & Drafting | Required | Required | Recommended: your Word policy template (`Template_*.docx`) and writing guides (`Guide_*`) | About 15 min |
 | SA-1006-V2 Agent Generator | Required | Required | None | About 10 min |
 
-**Protect your data.** You are strongly encouraged to use an **enterprise-licensed** AI tool with engineered controls, or one with a contractual commitment not to train on your content, before uploading contracts, awards, budgets, or other sensitive documents.
+**For the Data Hub,** you'll also need a Google Workspace account at your institution, exports that land in one Google Drive folder, and an owner whose account won't go away, because the dashboard and morning refresh run under that person's account.
+
+**Protect your data.** You are strongly encouraged to use an **enterprise-licensed** AI tool with engineered controls, or one with a contractual commitment not to train on your content, before uploading contracts, awards, budgets, or other sensitive documents. The Data Hub's workbook, chart downloads, and AI copy can hold record-level data, so share them only as your institution's data rules allow.
 
 ## Getting started
 
-Setup works the same way for every tool. Menu names differ between AI tools, so look for the equivalent fields in yours.
+Setup works the same way for every tool except the Data Hub, which has its own [setup and administration guide](SA-1019-V1-Research-Administration-Data-Hub/docs/Setup%20and%20administration%20guide.md). Menu names differ between AI tools, so look for the equivalent fields in yours.
 
 1. **Pick a tool** and read its `About.md`.
 2. **Install the skill.** Download the `.skill` file (or the matching `.zip`) and add it in your AI tool's skills area, without unzipping it.
@@ -163,8 +199,8 @@ The tools share a few design principles:
 - **Answers you can check.** Wherever a tool relies on a source, it cites it precisely (the regulation subsection, the solicitation page, the playbook rule) so you can verify it quickly.
 - **No guessing.** When a document is silent, the tools say so ("Not specified," "N/A," or a comment for the PI) or ask you, instead of filling the gap with a typical value.
 - **Your rules, not generic ones.** Contract tools enforce the positions in *your* playbook. The project planner schedules around *your* internal deadlines and holidays. Policy, award, and budget tools work from the documents *you* provide.
-- **Works with the AI you already have.** Each tool is an Agent Skill you install in an AI assistant that supports them. There's no new subscription to buy.
-- **Real files, checked by code.** Where a tool produces files such as Word documents, spreadsheets, or project plans, scripts inside the skill build them and check the result before delivery. Examples include tracked changes that reproduce your original exactly when rejected, totals matched against your budget, and every citation pointing to a file you uploaded.
+- **Works with what you already have.** The Agent Skills install in any AI assistant that supports them, and the Data Hub runs in Google Workspace. There's no new subscription to buy.
+- **Real files, checked by code.** Where a tool produces files such as Word documents, spreadsheets, or project plans, scripts inside the skill build them and check the result before delivery. Examples include tracked changes that reproduce your original exactly when rejected, totals matched against your budget, every citation pointing to a file you uploaded, and Data Hub answers reconciled with its own monthly totals.
 - **Efficient by design.** Instructions are written to keep token usage down, and with it cost and energy use.
 
 ## Important
@@ -173,6 +209,7 @@ The tools share a few design principles:
 - **Included playbooks, templates, and setup files are starting points.** The sample contract playbooks are written for an Idaho-based company (Smith-Atlas LLC is named as the Company) and a State of Idaho public university. The planner's setup workbook holds example deadlines, and its task durations are planning assumptions, not sponsor requirements. Review and adapt them with your own counsel and subject matter experts, for your organization's positions, risk tolerance, and governing law, before use.
 - **Regulatory references may not be current.** Where a tool relies on the AI model's general knowledge of regulations, it says so. Confirm current text on the eCFR, acquisition.gov, or the sponsor's site.
 - **Verify every date and requirement.** Check deadlines, project plans, and extracted requirements against the current solicitation and your institution's policy before you act on them.
+- **Check the Data Hub against reports you trust.** Its numbers are only as good as the exports and definitions behind them. Compare a few totals after the first load, and review its Checks tab, before you share the dashboard.
 - **Provided as is.** Under the MIT License, these tools are provided without warranty of any kind.
 
 ## Need help?
