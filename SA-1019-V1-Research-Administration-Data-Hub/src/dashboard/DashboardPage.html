@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en-US">
+<head>
+<meta charset="utf-8">
+<base target="_top">
+<title>Research Administration Data Hub</title>
+<!-- include: dashboard.css -->
+</head>
+<body>
+<a class="skip" href="#content">Skip to the charts</a>
+<header class="top">
+  <div class="stripe" aria-hidden="true"></div>
+  <div class="wrap head">
+    <div class="brand">
+      <div class="logo" id="logo" aria-hidden="true" hidden></div>
+      <div>
+        <div class="title">Research Administration Data Hub</div>
+        <div class="sub" id="org"></div>
+      </div>
+    </div>
+    <a class="ask" id="assistant" href="#" target="_blank" rel="noopener" hidden title="Ask questions about this data in plain English. Answers come with a workbook showing how each number was worked out.">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+      Ask the Data Hub Assistant</a>
+    <div class="head-actions">
+      <span class="chip ok" id="through"></span>
+      <button type="button" class="btn" id="howBtn">How to read this page</button>
+      <button type="button" class="btn" id="glossBtn">Glossary</button>
+    </div>
+  </div>
+  <nav class="wrap tabs" aria-label="Dashboard pages" id="tabs"></nav>
+  <div class="filters">
+    <form class="wrap filter-row" id="filters" onsubmit="return false">
+      <label>Period<select id="f_period"></select></label>
+      <label>College<select id="f_college"></select></label>
+      <label>Focus on one<select id="f_focus"><option value="">Nothing (show all)</option><option value="department">Department</option><option value="sponsor">Sponsor</option><option value="pi">Principal investigator</option></select></label>
+      <label id="focusWrap" hidden><span id="focusLabel">Value</span><input id="f_focusValue" list="focusList" autocomplete="off" placeholder="Type to search"><datalist id="focusList"></datalist></label>
+      <label>Funding source<select id="f_fundingSource"></select></label>
+      <label>Expenditure type<select id="f_type"></select></label>
+      <button type="button" class="link" id="reset">Reset filters</button>
+    </form>
+    <div class="wrap summary" id="summary" aria-live="polite"></div>
+  </div>
+</header>
+<main class="wrap" id="content" tabindex="-1">
+  <div id="page"><p class="loading">Loading the dashboard…</p></div>
+</main>
+<footer class="wrap foot" id="foot"></footer>
+
+<dialog id="dlg" aria-labelledby="dlgTitle">
+  <div class="dlg-head"><h2 id="dlgTitle"></h2><button type="button" class="btn" id="dlgClose" aria-label="Close">Close</button></div>
+  <div id="dlgBody"></div>
+</dialog>
+<div class="tip" id="tip" role="tooltip" hidden></div>
+
+<!-- include: dashboard.js -->
+</body>
+</html>

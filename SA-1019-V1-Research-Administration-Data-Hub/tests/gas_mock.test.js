@@ -1,0 +1,584 @@
+/**
+ * The Google layer against an in-memory mock of Sheets, Drive and the script services.
+ * Checks that a load runs as a resumable job (continuing over several runs), writes every row and formula,
+ * builds the derived tabs, and puts the previous data back when a step fails.
+ * Run: node --test tests/gas_mock.test.js   (needs: python3 tools/make_sample_data.py, node tools/build.js)
+ */
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+const { execFileSync } = require('child_process');
+
+const ROOT = path.join(__dirname, '..');
+const DATA = '/tmp/radh/mock';
+execFileSync('python3', [path.join(ROOT, 'tools', 'make_sample_data.py'), '--out', DATA, '--awards', '40', '--target-exp', '3000', '--seed', '5']);
+
+// ---------------------------------------------------------------- mock spreadsheet
+function a1(s) {
+  const cm = /^([A-Z]+):([A-Z]+)$/.exec(s);
+  if (cm) { const col = t => t.split('').reduce((n, ch) => n * 26 + ch.charCodeAt(0) - 64, 0); return [1, col(cm[1]), 1000, col(cm[2]) - col(cm[1]) + 1]; }
+  const m = /^([A-Z]+)(\d+)(?::([A-Z]+)(\d+))?$/.exec(s);
+  const col = t => t.split('').reduce((n, ch) => n * 26 + ch.charCodeAt(0) - 64, 0);
+  const r = +m[2], c = col(m[1]);
+  return m[3] ? [r, c, +m[4] - r + 1, col(m[3]) - c + 1] : [r, c, 1, 1];
+}
+class Sheet {
+  constructor(book, name) { this.book = book; this.name = name; this.cells = []; this.maxRows = 1000; this.maxCols = 26; this.hidden = false; this.writes = 0; }
+  getName() { return this.name; }
+  setName(n) { delete this.book.map[this.name]; this.name = n; this.book.map[n] = this; return this; }
+  cell(r, c) { while (this.cells.length < r) this.cells.push([]); const row = this.cells[r - 1]; while (row.length < c) row.push({ v: '', f: '' }); return row[c - 1]; }
+  getLastRow() { for (let r = this.cells.length; r > 0; r--) if (this.cells[r - 1].some(x => x.v !== '' || x.f)) return r; return 0; }
+  getLastColumn() { return this.cells.reduce((m, r) => { for (let c = r.length; c > m; c--) if (r[c - 1].v !== '' || r[c - 1].f) return c; return m; }, 0); }
+  getMaxRows() { return this.maxRows; } insertRowsAfter(a, n) { this.maxRows += n; }
+  getMaxColumns() { return this.maxCols; } insertColumnsAfter(a, n) { this.maxCols += n; }
+  getRange(r, c, nr, nc) { if (typeof r === 'string') [r, c, nr, nc] = a1(r); return new Rng(this, r, c, nr || 1, nc || 1); }
+  getDataRange() { return this.getRange(1, 1, Math.max(1, this.getLastRow()), Math.max(1, this.getLastColumn())); }
+  clearContents() { this.cells = []; return this; }
+  appendRow(v) { const r = this.getLastRow() + 1; v.forEach((x, i) => { this.cell(r, i + 1).v = x; }); }
+  deleteRows(a, n) { this.maxRows -= n; }
+  setFrozenRows() {} hideSheet() { this.hidden = true; } showSheet() { this.hidden = false; }
+  setTabColor() { return this; } setColumnWidth() { return this; }
+  getIndex() { return Object.keys(this.book.map).indexOf(this.name) + 1; }
+  copyTo(book) { const s = book.insertSheet('Copy of ' + this.name); s.cells = this.cells.map(r => r.map(x => ({ ...x }))); return s; }
+}
+class Rng {
+  constructor(sh, r, c, nr, nc) { Object.assign(this, { sh, r, c, nr, nc }); }
+  each(fn) { for (let i = 0; i < this.nr; i++) for (let j = 0; j < this.nc; j++) fn(this.sh.cell(this.r + i, this.c + j), i, j); }
+  getValues() { const o = []; for (let i = 0; i < this.nr; i++) { o.push([]); for (let j = 0; j < this.nc; j++) { const x = this.sh.cell(this.r + i, this.c + j); o[i].push(x.f ? 'calc' : x.v); } } return o; }
+  setValues(v) {
+    assert.equal(v.length, this.nr, 'setValues rows'); v.forEach(r => assert.equal(r.length, this.nc, 'setValues cols'));
+    if (this.sh.failOn && this.sh.failOn()) throw new Error('Simulated Google error');
+    this.each((x, i, j) => { const val = v[i][j]; x.v = typeof val === 'string' && val.charAt(0) === "'" ? val.slice(1) : val; x.f = ''; }); this.sh.writes++; return this;
+  }
+  setValue(v) { this.sh.cell(this.r, this.c).v = typeof v === 'string' && v.charAt(0) === "'" ? v.slice(1) : v; return this; }
+  getFormulas() { const o = []; for (let i = 0; i < this.nr; i++) { o.push([]); for (let j = 0; j < this.nc; j++) o[i].push(this.sh.cell(this.r + i, this.c + j).f); } return o; }
+  setFormulas(f) {
+    assert.equal(f.length, this.nr);
+    if (this.sh.failOn && this.sh.failOn('formulas')) throw new Error('Simulated Google error');
+    this.each((x, i, j) => { assert.ok(/^=/.test(f[i][j]), 'formula starts with ='); x.f = f[i][j]; x.v = ''; });
+    // Simulate Google dropping part of one large write, once.
+    if (this.sh.dropOnce && this.nr > 3) { this.sh.dropOnce = false; this.sh.cell(this.r + 1, this.c).f = ''; }
+    return this;
+  }
+  setFormula(f) { const x = this.sh.cell(this.r, this.c); x.f = f; x.v = ''; return this; }
+  setNumberFormat() { return this; }
+  setWrap() { return this; } setFontWeight() { return this; } setFontSize() { return this; } setBackground() { return this; } setFontColor() { return this; }
+  clearContent() { this.each(x => { x.v = ''; x.f = ''; }); return this; }
+}
+class Book {
+  constructor() { this.map = {}; this.names = {}; this.active = null; }
+  getId() { return this.id || 'HUB'; }
+  getName() { return this.title || 'Research Administration Data Hub'; }
+  getUrl() { return 'https://docs.google.com/spreadsheets/d/' + this.getId() + '/edit'; }
+  getSheetByName(n) { return this.map[n] || null; }
+  getSheets() { return Object.values(this.map); }
+  getNumSheets() { return Object.keys(this.map).length; }
+  insertSheet(n, at) {
+    const s = new Sheet(this, n);
+    if (at === undefined) { this.map[n] = s; return s; }
+    const e = Object.entries(this.map); e.splice(at, 0, [n, s]); this.map = Object.fromEntries(e); return s;
+  }
+  deleteSheet(s) { delete this.map[s.name]; }
+  setActiveSheet(s) { this.active = s; }
+  moveActiveSheet() {}
+  getNamedRanges() { return Object.entries(this.names).map(([n, r]) => ({ getName: () => n, setRange: x => { this.names[n] = x; } })); }
+  setNamedRange(n, r) { this.names[n] = r; }
+  toast() {}
+}
+
+function makeContext(book, files) {
+  const props = {}, triggers = [], created = {}, descs = {};
+  const ctx = {
+    console, JSON, Date, Math,
+    SpreadsheetApp: { getActiveSpreadsheet: () => book, getActive: () => book, flush: () => {},
+      openById: id => (id === 'HUB' || !created[id] ? book : created[id]),
+      create: title => { const b = new Book(); b.id = 'COPY' + Object.keys(created).length; b.title = title; b.insertSheet('Sheet1'); created[b.id] = b; return b; } },
+    PropertiesService: { getScriptProperties: () => ({ getProperty: k => (k in props ? props[k] : null), setProperty: (k, v) => { props[k] = String(v); }, deleteProperty: k => { delete props[k]; } }) },
+    LockService: { getScriptLock: () => ({ tryLock: () => true, releaseLock: () => {} }) },
+    ScriptApp: {
+      getProjectTriggers: () => triggers.slice(),
+      deleteTrigger: t => { triggers.splice(triggers.indexOf(t), 1); },
+      newTrigger: h => ({ timeBased: () => ({ after: () => ({ create: () => { const t = { getHandlerFunction: () => h }; triggers.push(t); return t; } }),
+        everyDays: () => ({ atHour: () => ({ create: () => { const t = { getHandlerFunction: () => h }; triggers.push(t); return t; } }) }) }) })
+    },
+    DriveApp: {
+      getFolderById: id => { if (!files.some(f => f.folder === id)) throw new Error('No folder ' + id); const list = files.filter(f => f.folder === id); let i = 0; return { getName: () => 'Exports', getFiles: () => ({ hasNext: () => i < list.length, next: () => list[i++] }) }; },
+      getFileById: id => files.find(f => f.getId() === id) || (descs[id] = descs[id] || { d: '' }, { getParents: () => ({ hasNext: () => false }), moveTo() {}, setDescription(t) { descs[id].d = t; }, getDescription: () => descs[id].d, setTrashed() {} })
+    },
+    MimeType: { GOOGLE_SHEETS: 'gsheet', MICROSOFT_EXCEL: 'xlsx', MICROSOFT_EXCEL_LEGACY: 'xls', CSV: 'text/csv' },
+    Utilities: { parseCsv: t => require('../tools/csv').parse(t), formatDate: d => d.toISOString().slice(0, 16).replace('T', ' ') },
+    Session: { getActiveUser: () => ({ getEmail: () => 'tester@example.edu' }), getScriptTimeZone: () => 'America/Denver' },
+    UrlFetchApp: { fetch: url => {
+      const name = decodeURIComponent(url.split('/').pop());
+      const p = path.join(DATA, name);
+      if (!fs.existsSync(p)) return { getResponseCode: () => 404, getContentText: () => '' };
+      return { getResponseCode: () => 200, getContentText: () => fs.readFileSync(p, 'utf8') };
+    } },
+    HtmlService: {}
+  };
+  ctx.__created = created;
+  vm.createContext(ctx);
+  for (const f of ['Engine.gs', 'SheetIO.gs', 'Menu.gs', 'Dashboard.gs', 'Setup.gs', 'Update.gs']) {
+    vm.runInContext(fs.readFileSync(path.join(ROOT, 'dist', 'google', f), 'utf8'), ctx, { filename: f });
+  }
+  vm.runInContext('this.__ = { startLoad_, continueJob, readJob_, rebuildDerived_, JOB, IO, Engine, cancelLoad_, buildTemplate, setupState, saveSetupSettings, scanExportsFolder, setupStartLoad, setupLoadProgress, setupSchedule, logoPreviewUrl, readConfig_, pageData_, runTestBuild };', ctx);
+  return { ctx, props, triggers, api: ctx.__ };
+}
+
+function driveFiles() {
+  return fs.readdirSync(DATA).map((name, k) => {
+    const text = fs.readFileSync(path.join(DATA, name), 'utf8');
+    return { folder: 'FOLDER', getId: () => 'F' + k, getName: () => name, isTrashed: () => false, getLastUpdated: () => new Date(2026, 11, 20),
+      getMimeType: () => 'text/csv', getBlob: () => ({ getDataAsString: () => text }) };
+  });
+}
+
+function setupBook(api) {
+  const book = new Book();
+  const s = book.insertSheet('Settings');
+  const rows = api.Engine.settings.templateRows();
+  const set = (name, v) => { const r = rows.find(x => x[0] === name); r[1] = v; };
+  set('Exports folder', 'https://drive.google.com/drive/folders/FOLDER');
+  set('Awards file name contains', 'InfoEd_Awards'); set('Submissions file name contains', 'InfoEd_Submissions');
+  set('Expenditures file name contains', 'Oracle_Expenditures'); set('Projects file name contains', 'Oracle_Projects');
+  set('Org Map file name contains', 'Org_Map'); set('Fund List file name contains', 'Fund_List'); set('Status file name contains', 'InfoEd_Status');
+  rows.forEach((r, i) => r.forEach((v, j) => { s.cell(i + 1, j + 1).v = v; }));
+  const d = book.insertSheet('Data Dictionary');
+  const presets = { awards: 'infoed-awards', submissions: 'infoed-submissions', expenditures: 'oracle-expenditures', projects: 'oracle-projects', orgmap: 'org-map', funds: 'fund-list', status: 'infoed-status' };
+  const dict = [['Fields']].concat(api.Engine.dictionary.templateRows(presets)).concat([[''], ['Workflows']]).concat(api.Engine.workflows.templateRows());
+  dict.forEach((r, i) => r.forEach((v, j) => { d.cell(i + 1, j + 1).v = v; }));
+  return book;
+}
+
+test('a full load runs as a resumable job and writes every row and formula', () => {
+  const files = driveFiles();
+  let env = makeContext(null, files);
+  const book = setupBook(env.api);
+  env = makeContext(book, files);
+  const { api, triggers } = env;
+  api.IO.WRITE_CHUNK = 500; api.IO.FORMULA_CHUNK = 400; api.JOB.BUDGET_MS = 1; // force many short runs
+  book.insertSheet('Awards'); book.map.Awards.dropOnce = true; // Google drops part of one formula write
+  let res = api.startLoad_(['orgmap', 'funds', 'projects', 'awards', 'submissions', 'expenditures', 'status']);
+  let runs = 1;
+  while (!res.done && runs < 2000) {
+    assert.equal(triggers.filter(t => t.getHandlerFunction() === 'continueJob').length, 1, 'exactly one continuation trigger is waiting');
+    res = vm.runInContext('runJob_()', env.ctx);
+    runs++;
+  }
+  assert.ok(res.done && !res.failed, res.message);
+  assert.ok(runs > 10, 'the job continued over several runs (' + runs + ')');
+  assert.equal(triggers.length, 0, 'no trigger left behind');
+  assert.equal(api.readJob_(), null);
+  const csvRows = name => require('../tools/csv').parse(fs.readFileSync(path.join(DATA, name), 'utf8')).length - 1;
+  const exp = book.map.Expenditures;
+  assert.equal(exp.getLastRow() - 1, csvRows('Oracle_Expenditures.csv'));
+  // Every calculated column has a formula on every row (including the row Google dropped).
+  for (const tab of ['Awards', 'Submissions', 'Expenditures', 'Projects']) {
+    const sh = book.map[tab];
+    const header = sh.cells[0].map(x => x.v);
+    const cfg = api.Engine.dictionary.parse(api.Engine.dictionary.templateRows({}));
+    const ds = api.Engine.model.dataset(tab);
+    cfg.datasets[ds.id].fields.forEach((f, j) => {
+      if (!f.calc) return;
+      assert.equal(header[j], f.name);
+      for (let r = 2; r <= sh.getLastRow(); r++) assert.ok(sh.cell(r, j + 1).f, `${tab} row ${r} ${f.name} has a formula`);
+    });
+  }
+  // Derived tabs and names.
+  for (const t of ['Award Summary', 'Monthly Summary', 'Checks', 'Data Quality', 'Status Tracking', 'Log']) assert.ok(book.map[t], t + ' exists');
+  assert.ok(book.map['Award Summary'].getLastRow() > 10);
+  assert.ok(book.names.CFG_fyStartMonth && book.names.CFG_today && book.names.CFG_researchProgramTypes);
+  assert.ok(!Object.keys(book.map).some(n => n.startsWith('_backup')), 'backups removed');
+  assert.ok(book.map['Status Tracking'].getLastRow() >= 1);
+  const log = book.map.Log.cells.map(r => r.map(x => x.v));
+  assert.ok(log.some(r => r[1] === 'Load' && r[3] === 'OK'), 'load logged');
+  // The AI copy: DATA and GUIDE in a new file named on Settings.
+  const copies = Object.values(env.ctx ? env.ctx.__created : {});
+  if (env.ctx) {
+    assert.equal(copies.length, 1, 'one AI copy file');
+    const data = copies[0].map.DATA, guide = copies[0].map.GUIDE;
+    assert.ok(data && guide, 'DATA and GUIDE tabs');
+    assert.deepEqual(data.cells[0].slice(0, 3).map(x => x.v), ['Dataset', 'Data Hub row', 'Data Hub rows']);
+    assert.ok(data.getLastRow() > 100, 'DATA rows');
+    assert.ok(guide.cells.some(r => r[0].v === '[section] Measures'), 'GUIDE has measures');
+    assert.ok(!copies[0].map.Sheet1, 'no stray Sheet1');
+    const settings = book.map.Settings.cells.map(r => r.map(x => x.v));
+    assert.ok(settings.some(r => r[0] === 'AI copy file' && /COPY0/.test(r[1])), 'AI copy link on Settings');
+    env.ctx.writeAiCopy_();
+    assert.equal(Object.keys(env.ctx.__created).length, 1, 'the next write reuses the same file');
+  }
+});
+
+test('a failed load puts the previous data back', () => {
+  const files = driveFiles();
+  let env = makeContext(null, files);
+  const book = setupBook(env.api);
+  env = makeContext(book, files);
+  const { api } = env;
+  api.IO.WRITE_CHUNK = 500;
+  // First, a good load of the reference lists and awards.
+  let res = api.startLoad_(['orgmap', 'projects', 'awards']);
+  while (!res.done) res = vm.runInContext('runJob_()', env.ctx);
+  assert.ok(!res.failed, res.message);
+  const before = JSON.stringify(book.map.Awards.cells.map(r => r.map(x => x.v + '|' + x.f)));
+  // Now a load that fails while writing formulas on the Awards tab.
+  let calls = 0;
+  const fail = () => (book.map.Awards.failOn = what => what === 'formulas' && ++calls > 1);
+  fail();
+  res = api.startLoad_(['awards']);
+  while (!res.done) res = vm.runInContext('runJob_()', env.ctx);
+  assert.ok(res.failed, 'the load reports the failure');
+  assert.match(res.message, /previous data was put back/);
+  delete book.map.Awards.failOn;
+  const after = JSON.stringify(book.map.Awards.cells.map(r => r.map(x => x.v + '|' + x.f)));
+  assert.equal(after, before, 'Awards is exactly as it was');
+  assert.ok(!Object.keys(book.map).some(n => n.startsWith('_backup')));
+});
+
+test('a cut-off export is refused unless forced', () => {
+  const files = driveFiles();
+  let env = makeContext(null, files);
+  const book = setupBook(env.api);
+  env = makeContext(book, files);
+  const { api } = env;
+  let res = api.startLoad_(['orgmap', 'projects', 'expenditures']);
+  while (!res.done) res = vm.runInContext('runJob_()', env.ctx);
+  const f = files.find(x => x.getName() === 'Oracle_Expenditures.csv');
+  const text = f.getBlob().getDataAsString().split('\n').slice(0, 50).join('\n');
+  f.getBlob = () => ({ getDataAsString: () => text });
+  res = api.startLoad_(['expenditures']);
+  while (!res.done) res = vm.runInContext('runJob_()', env.ctx);
+  assert.ok(res.failed, res.message + ' / rows now ' + book.map.Expenditures.getLastRow());
+  assert.match(res.message, /cut off/);
+  res = api.startLoad_(['expenditures'], { force: true });
+  while (!res.done) res = vm.runInContext('runJob_()', env.ctx);
+  assert.ok(!res.failed, res.message);
+  assert.equal(book.map.Expenditures.getLastRow(), 50); // header + 49 rows
+});
+
+
+test('the owner builds the template with sample data; an institution sets up its copy and replaces the sample', () => {
+  const files = driveFiles();
+  const book = new Book();
+  book.insertSheet('Sheet1');
+  const env = makeContext(book, files);
+  const { api } = env;
+  const res = api.buildTemplate();
+  assert.ok(res.done && !res.failed, res.message);
+  const names = Object.keys(book.map);
+  api.Engine.template.TABS.forEach(t => assert.ok(names.includes(t.name), t.name));
+  assert.ok(!names.includes('Sheet1'), 'blank sheet removed');
+  assert.equal(names[0], 'Start Here');
+  assert.ok(book.map['Award Summary'].hidden && book.map.Log.hidden && !book.map.Awards.hidden);
+  let cfg = api.readConfig_();
+  assert.equal(cfg.settings.sampleData, true);
+  assert.ok(book.map.Expenditures.getLastRow() > 100, 'sample expenditures loaded');
+  const start = book.map['Start Here'].cells.map(r => r[0] && r[0].v).join('\n');
+  assert.match(start, /made-up sample data/);
+  // The Data Dictionary holds its sections; formula templates are stored as text.
+  const dict = book.map['Data Dictionary'].cells.map(r => r[0] && r[0].v);
+  assert.ok(dict.includes('Fields') && dict.includes('Workflows') && dict.includes('Notes'));
+  assert.equal(cfg.workflows.workflows.length, 2);
+  assert.ok(cfg.config.datasets.awards.fields.find(f => f.name === 'Fiscal Year').formula.startsWith('=IF('));
+  // The panel's state.
+  let st = api.setupState();
+  assert.equal(st.settings.sampleData, true);
+  assert.equal(st.settings.datasets.length, 7);
+  assert.equal(st.yearColors.length, 5);
+  // Branding and fiscal year, with validation.
+  assert.throws(() => api.saveSetupSettings({ fyStartMonth: 4 }, []), /January, July or October/);
+  assert.throws(() => api.saveSetupSettings({ brandColor: 'blue' }, []), /HEX/);
+  assert.throws(() => api.saveSetupSettings({ accentColor: 'Pantone 172 C' }, []), /Pantone/);
+  st = api.saveSetupSettings({ brandColor: '0, 51, 160', accentColor: 'rgb(214, 67, 9)' }, []);
+  assert.equal(st.settings.brandColor, '#0033a0');
+  assert.equal(st.settings.accentColor, '#d64309');
+  st = api.saveSetupSettings({ accentColor: '' }, []);
+  assert.equal(st.settings.accentColor, '');
+  st = api.saveSetupSettings({ institutionName: 'Example State University', brandColor: '#117733', fyStartMonth: '10' }, []);
+  assert.equal(st.settings.institutionName, 'Example State University');
+  assert.equal(api.readConfig_().settings.fyStartMonth, 10);
+  st = api.saveSetupSettings({ fyStartMonth: '7' }, []);
+  // Data: point at the folder and check it.
+  st = api.saveSetupSettings({ dataFolder: 'https://drive.google.com/drive/folders/FOLDER' }, [
+    { id: 'awards', file: 'InfoEd_Awards' }, { id: 'submissions', file: 'InfoEd_Submissions' }, { id: 'expenditures', file: 'Oracle_Expenditures' },
+    { id: 'projects', file: 'Oracle_Projects' }, { id: 'orgmap', file: 'Org_Map' }, { id: 'funds', file: 'Fund_List' }, { id: 'status', file: '' }]);
+  const scan = api.scanExportsFolder();
+  assert.equal(scan.folderName, 'Exports');
+  const by = Object.fromEntries(scan.datasets.map(d => [d.dataset, d]));
+  assert.equal(by.awards.preset, 'infoed-awards');
+  assert.equal(by.awards.missing.length, 0);
+  assert.equal(by.status.file, '', 'status not used');
+  assert.match(api.scanExportsFolder('nope').error, /Cannot open/);
+  // First real load (status left out): replaces the sample, clears sample-only tabs and history.
+  book.map['Finished Times'] || book.insertSheet('Finished Times');
+  book.map['Finished Times'].appendRow(['sample history']);
+  let r = api.setupStartLoad();
+  while (!r.done) r = vm.runInContext('runJob_()', env.ctx);
+  assert.ok(!r.failed, r.message);
+  cfg = api.readConfig_();
+  assert.equal(cfg.settings.sampleData, false);
+  assert.equal(book.map.Status.getLastRow(), 1, 'sample status rows cleared (header kept)');
+  assert.equal(book.map['Finished Times'].getLastRow(), 0, 'sample history cleared');
+  assert.ok(book.map.Awards.getLastRow() > 10);
+  assert.ok(!book.map['Start Here'].cells.map(r => r[0] && r[0].v).join('\n').includes('made-up sample data'));
+  assert.equal(api.setupLoadProgress().running, false);
+  // Schedule.
+  st = api.setupSchedule(true);
+  assert.equal(st.schedule, true);
+  st = api.setupSchedule(false);
+  assert.equal(st.schedule, false);
+  // Dashboard pages: built on refresh, and readable for a state (the mock does not calculate, so check structure).
+  api.rebuildDerived_();
+  assert.ok(book.map.DASH_Expenditures && book.map.DASH_Check, 'DASH tabs built');
+  const pg = api.pageData_('Expenditures', { period: 'q1', college: 'EN' });
+  assert.deepEqual(Object.keys(pg.blocks).sort(), ['by_category', 'by_college', 'by_month', 'by_type', 'tiles', 'top_sponsors', 'top_sponsors:top']);
+  assert.equal(pg.months.from, 1); assert.equal(pg.months.to, 3);
+  assert.equal(book.map.DASH_Expenditures.cell(16, 2).v, 'EN', 'college choice typed into column B');
+  assert.ok(pg.blocks.by_category.rows.length >= 5 && pg.blocks['top_sponsors:top'].rows.length === 10);
+  assert.match(api.runTestBuild(), /Test build: 9 runs/);
+  assert.ok(book.map['Test Results'].getLastRow() === 10);
+  assert.equal(api.logoPreviewUrl('https://drive.google.com/file/d/ABCDEFGHIJKLMNOPQRSTUV/view'), 'https://drive.google.com/thumbnail?id=ABCDEFGHIJKLMNOPQRSTUV&sz=w200');
+});
+
+
+test('a run cut off by Google (no chance to save) is carried on by the watchdog trigger', () => {
+  const files = driveFiles();
+  let env = makeContext(null, files);
+  const book = setupBook(env.api);
+  env = makeContext(book, files);
+  const { api, triggers } = env;
+  api.IO.WRITE_CHUNK = 500;
+  // Simulate Google killing the run in the middle of the "derived" step: the step throws an uncatchable stop.
+  vm.runInContext(`
+    var __kill = true;
+    var __orig = rebuildDerived_;
+    rebuildDerived_ = function (cfg) { if (__kill) { __kill = false; throw { googleKilled: true }; } return __orig(cfg); };
+    var __runJob = runJob_;
+    runJob_ = function () { try { return __runJob(); } catch (e) { if (e && e.googleKilled) return { killed: true }; throw e; } };
+  `, env.ctx);
+  // The kill must bypass the job's own error handling, as a real timeout does.
+  vm.runInContext(`
+    var __runStep = runStep_;
+    runStep_ = function (job, step, ctx, t0) { if (step.kind === 'derived' && __kill) { __kill = false; throw { googleKilled: true, rethrow: true }; } return __runStep(job, step, ctx, t0); };
+  `, env.ctx);
+  vm.runInContext(`
+    var __restore = restoreBackups_;
+    restoreBackups_ = function (job) { throw { googleKilled: true }; };
+  `, env.ctx);
+  let res = api.startLoad_(['orgmap', 'projects', 'awards']);
+  // The run "died": the watchdog trigger is waiting and the job is saved before the derived step.
+  assert.ok(api.readJob_(), 'job still saved');
+  assert.equal(api.readJob_().steps[api.readJob_().i].kind, 'derived');
+  assert.equal(triggers.filter(t => t.getHandlerFunction() === 'continueJob').length, 1, 'watchdog trigger waiting');
+  vm.runInContext('restoreBackups_ = __restore;', env.ctx);
+  res = vm.runInContext('runJob_()', env.ctx);
+  while (!res.done) res = vm.runInContext('runJob_()', env.ctx);
+  assert.ok(!res.failed, res.message);
+  assert.equal(api.readJob_(), null);
+  assert.ok(!Object.keys(book.map).some(n => n.startsWith('_backup')));
+  assert.equal(triggers.length, 0);
+});
+
+
+test('Refresh runs as a job and never clears the sample data', () => {
+  const files = driveFiles();
+  const book = new Book();
+  book.insertSheet('Sheet1');
+  const env = makeContext(book, files);
+  const { api } = env;
+  let res = api.buildTemplate();
+  while (!res.done) res = vm.runInContext('runJob_()', env.ctx);
+  const before = book.map.Expenditures.getLastRow();
+  res = vm.runInContext('startLoad_([], { refreshOnly: true })', env.ctx);
+  while (!res.done) res = vm.runInContext('runJob_()', env.ctx);
+  assert.ok(!res.failed, res.message);
+  assert.match(res.message, /Refresh finished/);
+  assert.equal(book.map.Expenditures.getLastRow(), before, 'sample rows kept');
+  assert.equal(api.readConfig_().settings.sampleData, true);
+  assert.ok(book.map.Charts.getLastRow() > 20, 'Charts tab filled');
+  assert.ok(book.map.DASH_Overview && book.map.DASH_Health && book.map.DASH_Timeline);
+  assert.equal(Object.keys(env.ctx.__created).length, 0, 'no AI copy while the sample data is loaded');
+});
+
+
+test('a Measures tab from an older version gets the new measures, and refresh still builds every page', () => {
+  const files = driveFiles();
+  const book = new Book();
+  book.insertSheet('Sheet1');
+  const env = makeContext(book, files);
+  const { api } = env;
+  let res = api.buildTemplate();
+  while (!res.done) res = vm.runInContext('runJob_()', env.ctx);
+  // Simulate the old tab: drop the newer measures.
+  const m = book.map.Measures;
+  m.cells = m.cells.filter(r => !/^hl_(end|ahead|budget_active|overspent$)/.test(String(r[0] && r[0].v)));
+  m.cell(5, 2).v = 'Proposals sent (my wording)';
+  res = vm.runInContext('startLoad_([], { refreshOnly: true })', env.ctx);
+  while (!res.done) res = vm.runInContext('runJob_()', env.ctx);
+  assert.ok(!res.failed, res.message);
+  assert.ok(book.map.DASH_Health, 'Health page built');
+  const ids = m.cells.map(r => r[0] && r[0].v);
+  ['hl_end30', 'hl_end60', 'hl_end90', 'hl_ahead'].forEach(id => assert.ok(ids.includes(id), id + ' added'));
+  assert.equal(m.cell(5, 2).v, 'Proposals sent (my wording)', 'edited row kept');
+});
+
+test('a stuck job from the older version is split into one step per tab, and unchanged tabs are not rewritten', () => {
+  const files = driveFiles();
+  const book = new Book();
+  book.insertSheet('Sheet1');
+  const env = makeContext(book, files);
+  const { api } = env;
+  let res = api.buildTemplate();
+  while (!res.done) res = vm.runInContext('runJob_()', env.ctx);
+  // An old-style job: one big "derived" step.
+  vm.runInContext(`saveJob_({ started: Date.now(), refreshOnly: true, datasets: [], files: {}, steps: [{ kind: 'derived' }, { kind: 'status' }, { kind: 'finish' }], i: 0, notes: [] })`, env.ctx);
+  const writesBefore = book.map['Award Summary'].writes;
+  res = vm.runInContext('runJob_()', env.ctx);
+  while (!res.done) res = vm.runInContext('runJob_()', env.ctx);
+  assert.ok(!res.failed, res.message);
+  assert.equal(book.map['Award Summary'].writes, writesBefore, 'Award Summary unchanged, so not rewritten');
+  assert.ok(book.map.DASH_Health && book.map.DASH_Timeline);
+  const idx = JSON.parse(vm.runInContext("PropertiesService.getScriptProperties().getProperty('DASH_INDEX')", env.ctx));
+  ['DASH_Overview', 'DASH_Submissions', 'DASH_Awards', 'DASH_Expenditures', 'DASH_Health', 'DASH_Timeline', 'DASH_Check'].forEach(n => assert.ok(idx[n], n + ' indexed'));
+});
+
+test('a dataset added on the Data Dictionary loads, gets measures and charts, and replaces its Coming soon card', () => {
+  // A made-up receivables export, matched to awards by number.
+  const csv = require('../tools/csv');
+  const awards = csv.parse(fs.readFileSync(path.join(DATA, 'InfoEd_Awards.csv'), 'utf8'));
+  const ids = awards.slice(1, 41).map(r => r[0]);
+  const rec = [['Invoice Number', 'Award Number', 'Invoice Date', 'Amount Due', 'Customer']].concat(ids.map((id, i) =>
+    ['INV' + (1000 + i), id, (i % 6 + 7) + '/15/2026', String(1000 + i * 250), 'Sponsor ' + (i % 3)]));
+  const text = rec.map(r => r.join(',')).join('\n');
+  const files = driveFiles().concat([{ folder: 'FOLDER', getId: () => 'FREC', getName: () => 'AR_Receivables.csv', isTrashed: () => false,
+    getLastUpdated: () => new Date(2026, 11, 20), getMimeType: () => 'text/csv', getBlob: () => ({ getDataAsString: () => text }) }]);
+  let env = makeContext(null, files);
+  const book = setupBook(env.api);
+  // Dictionary rows for the new dataset (added at the end of the Fields section, before Workflows).
+  const d = book.map['Data Dictionary'];
+  const rows = d.cells.map(r => r.map(x => x.v));
+  const wfAt = rows.findIndex(r => r[0] === 'Workflows');
+  const H = rows[1];
+  const mk = (field, yours, type, key) => { const r = H.map(() => ''); r[H.indexOf('Dataset')] = 'Receivables'; r[H.indexOf('Standard field')] = field;
+    r[H.indexOf('Your column name')] = yours; r[H.indexOf('Type')] = type; r[H.indexOf('Key')] = key; return r; };
+  const add = [mk('Invoice', 'Invoice Number', 'text', 'Record ID'), mk('Award Number', 'Award Number', 'text', 'Award'),
+    mk('Invoice Date', 'Invoice Date', 'date', 'Date'), mk('Amount Due', 'Amount Due', 'money', 'Amount'), mk('Customer', 'Customer', 'text', '')];
+  const all = rows.slice(0, wfAt - 1).concat(add, rows.slice(wfAt - 1));
+  book.map['Data Dictionary'] = null; delete book.map['Data Dictionary'];
+  const d2 = book.insertSheet('Data Dictionary');
+  all.forEach((r, i) => r.forEach((v, j) => { d2.cell(i + 1, j + 1).v = v; }));
+  // A chart of its own on the Charts tab.
+  env = makeContext(book, files);
+  const { api } = env;
+  api.JOB.BUDGET_MS = 100000;
+  const cfg = api.readConfig_();
+  assert.ok(api.Engine.model.dataset('Receivables'), 'the dataset joined the model');
+  assert.equal(cfg.settings.file_x_receivables, 'Receivables', 'file name defaults to the dataset name');
+  let res = api.startLoad_(api.Engine.model.DATASETS.map(x => x.id));
+  let runs = 1;
+  while (!res.done && runs < 500) { res = vm.runInContext('runJob_()', env.ctx); runs++; }
+  assert.ok(res.done && !res.failed, res.message);
+  const sh = book.map.Receivables;
+  assert.ok(sh, 'Receivables tab');
+  assert.equal(sh.getLastRow() - 1, 40);
+  const hdr = sh.cells[0].map(x => x.v);
+  ['Fiscal Year', 'Fiscal Month', 'Proposal Key', 'Department Code', 'College Code', 'Sponsor', 'PI'].forEach(f => assert.ok(hdr.indexOf(f) >= 0, f + ' column added'));
+  assert.ok(sh.cell(2, hdr.indexOf('Fiscal Year') + 1).f, 'Fiscal Year is a formula');
+  const measures = book.map.Measures.cells.map(r => r[0].v);
+  assert.ok(measures.indexOf('x_receivables_count') >= 0 && measures.indexOf('x_receivables_amount') >= 0, 'measures added to the Measures tab');
+  const health = book.map.DASH_Health.cells.map(r => r[0].v);
+  assert.ok(health.indexOf('[block] x_receivables_y') >= 0, 'formula block on DASH_Health');
+  const pages = api.Engine.pages.list({});
+  const hp = pages.find(p => p.id === 'Health');
+  assert.ok(!hp.charts.some(c => c.id === 'hl_ar'), 'Coming soon card replaced');
+  assert.ok(hp.charts.some(c => c.id === 'x_receivables_tiles') && hp.charts.some(c => c.id === 'x_receivables_dept'), 'charts in its place');
+  const charts = book.map.Charts.cells.map(r => r[2] && r[2].v);
+  assert.ok(charts.indexOf('x_receivables_years') >= 0, 'its charts are listed on the Charts tab');
+  // Its formulas read the Receivables tab (the mock does not calculate; the LibreOffice check does).
+  const dh = book.map.DASH_Health, at = health.indexOf('[block] x_receivables_y');
+  const f = dh.cells[at + 2].map(x => x.f).filter(Boolean).join(' ');
+  assert.ok(/Receivables!/.test(f) && /SUMIFS|COUNTIFS/.test(f), 'block formulas read the Receivables tab');
+});
+
+
+test('Install update downloads a release, backs up the code, replaces our files and republishes', () => {
+  const files = driveFiles();
+  let env = makeContext(null, files);
+  const book = setupBook(env.api);
+  env = makeContext(book, files);
+  const ctx = env.ctx, crypto = require('crypto');
+  const DIST = path.join(ROOT, 'dist', 'google');
+  const release = JSON.parse(fs.readFileSync(path.join(DIST, 'release.json'), 'utf8'));
+  // A pretend newer release on GitHub, made of today's built files.
+  const project = { files: [{ name: 'Engine', type: 'SERVER_JS', source: 'old engine' }, { name: 'appsscript', type: 'JSON', source: '{}' },
+    { name: 'MyOwnHelpers', type: 'SERVER_JS', source: 'function mine() {}' }] };
+  const calls = [];
+  let corrupt = false;
+  ctx.UrlFetchApp = { fetch: (url, opt) => {
+    opt = opt || {};
+    calls.push((opt.method || 'get').toUpperCase() + ' ' + url.replace(/^https:\/\/[^/]+/, ''));
+    const ok = body => ({ getResponseCode: () => 200, getContentText: () => (typeof body === 'string' ? body : JSON.stringify(body)) });
+    if (/api\.github\.com/.test(url)) return ok([{ tag_name: 'other-tool-v9.0.0', draft: false, prerelease: false },
+      { tag_name: 'data-hub-v9.9.9', name: 'Data Hub 9.9.9', body: 'New things.', draft: false, prerelease: false, html_url: 'https://github.com/x' },
+      { tag_name: 'data-hub-v9.9.8', draft: false, prerelease: false }]);
+    if (/raw\.githubusercontent\.com/.test(url)) {
+      assert.ok(url.indexOf('/data-hub-v9.9.9/SA-1019-V1-Research-Administration-Data-Hub/dist/google/') > 0, 'downloads from the release tag');
+      const f = decodeURIComponent(url.split('/').pop());
+      let t = fs.readFileSync(path.join(DIST, f), 'utf8');
+      if (corrupt && f === 'Engine.gs') t = t.slice(0, 100);
+      return ok(t);
+    }
+    const m = /script\.googleapis\.com\/v1\/projects\/SCRIPT(\/.*)$/.exec(url);
+    assert.ok(m, 'unexpected fetch ' + url);
+    if (m[1] === '/content' && (opt.method || 'get') === 'get') return ok(project);
+    if (m[1] === '/content') { project.files = JSON.parse(opt.payload).files; return ok({}); }
+    if (m[1] === '/versions') return ok({ versionNumber: 7 });
+    if (m[1] === '/deployments' && (opt.method || 'get') === 'get') return ok({ deployments: [{ deploymentId: 'HEAD', entryPoints: [] }, { deploymentId: 'WEB', entryPoints: [{ entryPointType: 'WEB_APP' }] }] });
+    if (/^\/deployments\//.test(m[1])) { project.deployedVersion = JSON.parse(opt.payload).deploymentConfig.versionNumber; project.deployed = m[1]; return ok({}); }
+    throw new Error('unexpected ' + url);
+  } };
+  ctx.ScriptApp.getScriptId = () => 'SCRIPT';
+  ctx.ScriptApp.getOAuthToken = () => 'TOKEN';
+  ctx.Utilities.DigestAlgorithm = { SHA_256: 'sha256' };
+  ctx.Utilities.Charset = { UTF_8: 'utf8' };
+  ctx.Utilities.computeDigest = (alg, text) => Array.from(crypto.createHash('sha256').update(text, 'utf8').digest()).map(b => (b > 127 ? b - 256 : b));
+  const backups = [];
+  ctx.DriveApp.createFile = (name, text) => { const f = { getId: () => 'BK' + backups.length, getUrl: () => 'https://drive/BK', name, text, moveTo() {}, getBlob: () => ({ getDataAsString: () => text }) }; backups.push(f); return f; };
+  const getFile = ctx.DriveApp.getFileById;
+  ctx.DriveApp.getFileById = id => backups.find(b => b.getId() === id) || getFile(id);
+  const alerts = [];
+  ctx.SpreadsheetApp.getUi = () => ({ alert: (a, b) => { alerts.push(String(b || a)); return 'YES'; }, Button: { YES: 'YES' }, ButtonSet: { YES_NO: 1, OK: 0 } });
+  ctx.SpreadsheetApp.getActive = () => Object.assign(book, { toast() {} });
+
+  assert.ok(ctx.compareVersions_('1.0.0-dev', '1.0.0') < 0 && ctx.compareVersions_('1.10.0', '1.9.3') > 0 && ctx.compareVersions_('2.0', '2.0.0') === 0);
+  // A damaged download changes nothing.
+  corrupt = true;
+  vm.runInContext('menuInstallUpdate()', ctx);
+  assert.ok(/did not download completely/.test(alerts.pop()));
+  assert.equal(project.files[0].source, 'old engine');
+  corrupt = false;
+  vm.runInContext('menuInstallUpdate()', ctx);
+  assert.ok(/Version 9\.9\.9 is installed/.test(alerts.pop()), 'installed');
+  const names = project.files.map(f => f.name).sort();
+  same(names, release.files.map(f => f.name).concat(['MyOwnHelpers']).sort());
+  assert.equal(project.files.find(f => f.name === 'Engine').source, fs.readFileSync(path.join(DIST, 'Engine.gs'), 'utf8'));
+  assert.equal(project.deployedVersion, 7);
+  assert.equal(project.deployed, '/deployments/WEB', 'only the web app deployment is republished');
+  assert.equal(backups.length, 1);
+  assert.equal(JSON.parse(backups[0].text).files[0].source, 'old engine', 'old code backed up');
+  assert.ok(env.triggers.some(t => t.getHandlerFunction() === 'afterUpdate'), 'finishes in the new code');
+  vm.runInContext('afterUpdate()', ctx);
+  assert.ok(!env.triggers.some(t => t.getHandlerFunction() === 'afterUpdate'));
+  const log = book.map.Log.cells.map(r => r.map(x => x.v).join(' | '));
+  assert.ok(log.some(l => /Now running version/.test(l)), 'after-update step logged');
+  assert.ok(log.some(l => /Refresh started|Refresh \|/.test(l)), 'refresh started after the update');
+  if (ctx.__.readJob_()) vm.runInContext('cancelLoad_()', ctx);
+  // Undo puts the old code back.
+  vm.runInContext('menuUndoUpdate()', ctx);
+  assert.equal(project.files.find(f => f.name === 'Engine').source, 'old engine');
+  assert.ok(project.files.some(f => f.name === 'MyOwnHelpers'));
+});
+
+function same(a, b) { assert.deepEqual(JSON.parse(JSON.stringify(a)), JSON.parse(JSON.stringify(b))); }

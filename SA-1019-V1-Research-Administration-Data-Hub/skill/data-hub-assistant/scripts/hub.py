@@ -1,0 +1,272 @@
+"""Read a Research Administration Data Hub AI copy and work out measures the way the Data Hub does.
+
+The copy has two tabs (or two CSV files): DATA, one table of awards, submissions and expenditures, and GUIDE,
+sections that start with a "[section] Name" row. Measures, their filters and the fiscal year come from GUIDE,
+so this file holds no institution's rules.
+
+Copyright (c) 2026 Smith-Atlas LLC. MIT License.
+"""
+import csv
+import datetime as dt
+import os
+import re
+import statistics
+
+NUM = re.compile(r'^-?\d+(\.\d+)?$')
+
+
+def _cell(v):
+    if isinstance(v, dt.datetime):
+        return v.date()
+    return '' if v is None else v
+
+
+def load(path):
+    """Load the copy from an .xlsx file, a folder with DATA.csv and GUIDE.csv, or a DATA.csv beside GUIDE.csv."""
+    if os.path.isdir(path):
+        return Copy(_csv(os.path.join(path, 'DATA.csv')), _csv(os.path.join(path, 'GUIDE.csv')), path)
+    if path.lower().endswith('.csv'):
+        folder = os.path.dirname(path)
+        return Copy(_csv(path), _csv(os.path.join(folder, 'GUIDE.csv')), path)
+    from openpyxl import load_workbook
+    wb = load_workbook(path, read_only=True, data_only=True)
+    names = {n.upper(): n for n in wb.sheetnames}
+    if 'DATA' not in names or 'GUIDE' not in names:
+        raise SystemExit('This file has no DATA and GUIDE tabs. Use the AI copy the Data Hub writes each morning.')
+    data = [[_cell(v) for v in r] for r in wb[names['DATA']].iter_rows(values_only=True)]
+    guide = [[_cell(v) for v in r] for r in wb[names['GUIDE']].iter_rows(values_only=True)]
+    return Copy(data, guide, path)
+
+
+def _csv(p):
+    with open(p, newline='', encoding='utf-8-sig') as f:
+        rows = list(csv.reader(f))
+    out = []
+    for r in rows:
+        o = []
+        for v in r:
+            if NUM.match(v.strip()):
+                o.append(float(v) if '.' in v else int(v))
+            elif re.match(r'^\d{4}-\d{2}-\d{2}$', v.strip()):
+                o.append(dt.date.fromisoformat(v.strip()))
+            else:
+                o.append(v)
+        out.append(o)
+    return out
+
+
+def text(v):
+    if v is None:
+        return ''
+    if isinstance(v, float) and v.is_integer():
+        return str(int(v))
+    if isinstance(v, (dt.date, dt.datetime)):
+        return v.isoformat()[:10]
+    return str(v).strip()
+
+
+def num(v):
+    if isinstance(v, bool):
+        return None
+    if isinstance(v, (int, float)):
+        return v
+    s = text(v).replace(',', '').replace('$', '')
+    return float(s) if NUM.match(s) else None
+
+
+class Copy:
+    def __init__(self, data, guide, path=''):
+        while data and not any(x != '' for x in data[-1]):
+            data.pop()
+        self.path = path
+        self.header = [text(h) for h in data[0]]
+        self.rows = [r + [''] * (len(self.header) - len(r)) for r in data[1:] if any(x != '' for x in r)]
+        self.col = {h: i for i, h in enumerate(self.header)}
+        self.guide = read_guide(guide)
+        self.about = {text(r[0]): r[1] if len(r) > 1 else '' for r in self.guide.get('About', [])[1:]}
+        self.measures = {}
+        ms = self.guide.get('Measures', [])
+        if ms:
+            h = [text(x) for x in ms[0]]
+            for r in ms[1:]:
+                m = {h[i]: (r[i] if i < len(r) else '') for i in range(len(h))}
+                if text(m.get('Measure ID')):
+                    self.measures[text(m['Measure ID'])] = m
+        self.fy_start = int(re.search(r'month (\d+)', text(self.about.get('Fiscal year', 'month 7'))).group(1))
+        self.latest = self._latest()
+
+    # -- basics ---------------------------------------------------------------------------------------------
+    def v(self, row, name):
+        i = self.col.get(name)
+        return '' if i is None else row[i]
+
+    def _latest(self):
+        """Latest fiscal year and month with data (what the dashboard calls 'data through')."""
+        best = None
+        for r in self.rows:
+            fy, fm = num(self.v(r, 'Fiscal Year')), num(self.v(r, 'Fiscal Month'))
+            if fy is None or fm is None:
+                continue
+            k = (int(fy), int(fm))
+            if best is None or k > best:
+                best = k
+        return best or (dt.date.today().year, 12)
+
+    def month_name(self, fm):
+        m = (self.fy_start - 1 + int(fm) - 1) % 12 + 1
+        return dt.date(2000, m, 1).strftime('%b')
+
+    def period(self, name, fy=None):
+        """(fiscal year, first month, last month, label) for ytd | full | q1..q4 | latest | m<number>."""
+        cur_fy, cur_fm = self.latest
+        fy = int(fy or cur_fy)
+        name = (name or 'ytd').lower()
+        if name == 'ytd':
+            last = cur_fm
+            return fy, 1, last, 'FY%d year to date (%s–%s)' % (fy, self.month_name(1), self.month_name(last))
+        if name == 'full':
+            return fy, 1, 12, 'FY%d full year' % fy + (' (data through %s)' % self.month_name(cur_fm) if fy == cur_fy and cur_fm < 12 else '')
+        if re.match(r'^q[1-4]$', name):
+            q = int(name[1])
+            return fy, 3 * q - 2, 3 * q, 'FY%d Q%d' % (fy, q)
+        if name == 'latest':
+            return fy, cur_fm, cur_fm, 'FY%d %s' % (fy, self.month_name(cur_fm))
+        m = re.match(r'^m(\d{1,2})$', name)
+        if m:
+            k = int(m.group(1))
+            return fy, k, k, 'FY%d %s' % (fy, self.month_name(k))
+        raise SystemExit('Unknown period %r. Use ytd, full, q1–q4, latest or m1–m12.' % name)
+
+
+def read_guide(rows):
+    out, cur = {}, None
+    for r in rows:
+        a = text(r[0]) if r else ''
+        if a.startswith('[section] '):
+            cur = a[10:]
+            out[cur] = []
+            continue
+        if cur is None or not any(text(x) for x in r):
+            continue
+        out[cur].append(list(r))
+    return out
+
+
+# -- filters, exactly as SUMIFS reads them -------------------------------------------------------------------
+FILTER = re.compile(r'^(.+?)\s*(<>|>=|<=|=|>|<)\s*(.*)$')
+
+
+def parse_filters(s):
+    out = []
+    for part in re.split(r'\s*;\s*', text(s)):
+        if not part:
+            continue
+        m = FILTER.match(part)
+        if m:
+            out.append((m.group(1).strip(), m.group(2), m.group(3).strip()))
+    return out
+
+
+def matches(value, op, want):
+    """One SUMIFS criterion: text compares without case; numbers compare as numbers; blank is blank."""
+    if op in ('=', '<>'):
+        a, b = text(value).casefold(), text(want).casefold()
+        na, nb = num(value), num(want)
+        same = (na == nb) if (na is not None and nb is not None) else (a == b)
+        return same if op == '=' else not same
+    a, b = num(value), num(want)
+    if a is None or b is None:
+        return False
+    return {'>': a > b, '<': a < b, '>=': a >= b, '<=': a <= b}[op]
+
+
+def excel_criterion(op, want):
+    """The same criterion as SUMIFS text."""
+    w = text(want)
+    if op == '=' and w == '':
+        return '""'
+    if op == '<>' and w == '':
+        return '"<>"'
+    if op == '=' and NUM.match(w):
+        return w
+    return '"' + (op if op != '=' else '') + w.replace('"', '""').replace('~', '~~').replace('*', '~*').replace('?', '~?') + '"'
+
+
+# -- measures -----------------------------------------------------------------------------------------------
+class Measure:
+    def __init__(self, copy, mid):
+        if mid not in copy.measures:
+            raise SystemExit('No measure %r. Measures in this copy: %s' % (mid, ', '.join(sorted(copy.measures))))
+        m = copy.measures[mid]
+        self.id, self.copy = mid, copy
+        self.name, self.description = text(m.get('Name')), text(m.get('Description'))
+        self.dataset, self.agg = text(m.get('Dataset')), text(m.get('Aggregation')).lower() or 'sum'
+        self.value = text(m.get('Value column'))
+        self.filters = parse_filters(m.get('Filters'))
+        self.second = text(m.get('Second measure'))
+        self.format = text(m.get('Format')) or 'number'
+        self.recipe = text(m.get('How to work it out'))
+        if not text(m.get('In this copy')).lower().startswith('yes'):
+            raise SystemExit('%s (%s) is worked out from %s, which is not in the AI copy. Point the person to the dashboard.'
+                             % (self.name, mid, self.dataset))
+        if self.agg == 'ratio':
+            num_id = self.value if self.value in copy.measures else None
+            if not num_id:
+                raise SystemExit('Ratio %s has no numerator measure in its Value column.' % mid)
+            self.numerator, self.denominator = Measure(copy, num_id), Measure(copy, self.second)
+
+    def conditions(self):
+        """All conditions as (column, op, value), Dataset first."""
+        return [('Dataset', '=', self.dataset)] + list(self.filters)
+
+    def rows(self, extra):
+        conds = self.conditions() + list(extra)
+        return [i for i, r in enumerate(self.copy.rows) if all(matches(self.copy.v(r, c), op, w) for c, op, w in conds)]
+
+    def compute(self, extra):
+        """Value for the rows matching the measure's filters and the extra conditions."""
+        if self.agg == 'ratio':
+            n, d = self.numerator.compute(extra), self.denominator.compute(extra)
+            return (n / d) if d else None
+        idx = self.rows(extra)
+        vals = [num(self.copy.v(self.copy.rows[i], self.value or 'Amount')) for i in idx]
+        vals = [x for x in vals if x is not None]
+        if self.agg == 'count':
+            return len(idx)
+        if self.agg == 'sum':
+            return round(sum(vals), 2)
+        if self.agg == 'average':
+            return (sum(vals) / len(vals)) if vals else None
+        if self.agg == 'median':
+            return statistics.median(vals) if vals else None
+        raise SystemExit('Aggregation %r is not supported in the AI copy.' % self.agg)
+
+    def all_rows(self, extra):
+        """Row indexes any part of the measure uses (both sides of a ratio)."""
+        if self.agg == 'ratio':
+            return sorted(set(self.numerator.all_rows(extra)) | set(self.denominator.all_rows(extra)))
+        return self.rows(extra)
+
+
+def fmt(v, kind):
+    if v is None:
+        return '—'
+    if kind == 'money':
+        return '${:,.0f}'.format(v)
+    if kind == 'percent':
+        return '{:.1%}'.format(v)
+    if kind == 'days':
+        return '{:,.0f} days'.format(v)
+    if kind == 'count':
+        return '{:,.0f}'.format(v)
+    return '{:,.2f}'.format(v)
+
+
+# The dimensions people ask about, and the DATA column (with its name column) for each.
+DIMS = {
+    'college': ('College Code', 'College Name'), 'department': ('Department Code', 'Department Name'),
+    'sponsor': ('Sponsor', None), 'prime': ('Prime Sponsor', None), 'pi': ('PI', None), 'funding': ('Funding Source', None),
+    'research': ('Research Group', None), 'program': ('Program Type', None), 'instrument': ('Instrument Type', None),
+    'awardtype': ('Award Type', None), 'submissiontype': ('Submission Type', None), 'category': ('Cost Category', None),
+    'costgroup': ('Cost Group', None), 'status': ('Status', None), 'award': ('Proposal Key', 'Title'),
+}

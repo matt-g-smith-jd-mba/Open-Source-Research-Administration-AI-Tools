@@ -1,0 +1,164 @@
+/**
+ * Mapping presets: which export column fills each standard field, for known systems.
+ * A preset lists, for each standard field, one or more column names to look for (first match wins).
+ * Adding a system is adding an entry here, or typing the column names on the Data Dictionary tab:
+ * no other code changes.
+ *
+ * Special column rules:
+ *   { after: 'Column name' }  the column immediately to the right of that column (for reports that
+ *                             leave a header blank, as InfoEd's status report does for the status date).
+ */
+Engine.presets = (function () {
+  var U = Engine.util;
+
+  var PRESETS = [
+    {
+      id: 'infoed-awards', dataset: 'awards', system: 'InfoEd', label: 'InfoEd award increments',
+      note: 'An InfoEd report with one row per awarded increment.',
+      map: {
+        'Proposal ID': ['Institution Number', 'Proposal Number', 'Proposal ID'],
+        'Award ID': ['Oracle Award Number', 'Award Number'],
+        'Increment Number': ['Awarded Increment Award Counter(DataBase)', 'Awarded Increment Award Counter', 'Increment Number'],
+        'Title': ['Project Title', 'Title'],
+        'Status': ['Current Proposal Status', 'Proposal Status'],
+        'Sponsor': ['Sponsor/Scheme Name', 'Sponsor Name', 'Sponsor'],
+        'Prime Sponsor': ['Originating Sponsor/Scheme Name', 'Originating Sponsor', 'Prime Sponsor'],
+        'Funding Source': ['Funding Source', 'Sponsor Type'],
+        'Department': ['Associated Department - Proposal Primary', 'Department', 'Lead Department'],
+        'PI': ['Contact PI Full Name (PT Awarded)', 'PI Full Name', 'PI Name', 'Principal Investigator'],
+        'Program Type': ['Program Type'],
+        'Instrument Type': ['Instrument Type'],
+        'Award Type': ['Award Increment Award Type', 'Award Type'],
+        'Award Date': ['Awarded Increment Award Date', 'Award Date'],
+        'Start Date': ['Award Increment Start Date', 'Start Date'],
+        'End Date': ['Award Increment End Date', 'End Date'],
+        'Amount': ['Award Increment Total Sponsor Costs', 'Total Sponsor Costs', 'Amount']
+      }
+    },
+    {
+      id: 'infoed-submissions', dataset: 'submissions', system: 'InfoEd', label: 'InfoEd submissions',
+      note: 'An InfoEd report with one row per submitted proposal (requested increment).',
+      map: {
+        'Proposal ID': ['Institution Number', 'Proposal Number', 'Proposal ID'],
+        'Title': ['Project Title', 'Title'],
+        'Status': ['Current Proposal Status', 'Proposal Status'],
+        'Sponsor': ['Sponsor/Scheme Name', 'Sponsor Name', 'Sponsor'],
+        'Prime Sponsor': ['Originating Sponsor/Scheme Name', 'Originating Sponsor', 'Prime Sponsor'],
+        'Funding Source': ['Funding Source', 'Sponsor Type'],
+        'Department': ['Associated Department - Proposal Primary', 'Department', 'Lead Department'],
+        'PI': ['PI Full Name', 'PI Name', 'Principal Investigator'],
+        'Program Type': ['Program Type'],
+        'Instrument Type': ['Instrument Type'],
+        'Submission Type': ['Submission Type', 'Proposal Type'],
+        'Submission Date': ['Requested Increment Processed Date', 'Submission Date', 'Submitted Date'],
+        'Start Date': ['Requested Increment Period Start Date', 'Start Date'],
+        'End Date': ['Requested Increment Period End Date', 'End Date'],
+        'Amount': ['Requested Increment Total Sponsor Costs', 'Total Sponsor Costs', 'Amount Requested', 'Amount']
+      }
+    },
+    {
+      id: 'oracle-expenditures', dataset: 'expenditures', system: 'Oracle PPM', label: 'Oracle PPM expenditures',
+      note: 'One row per project × expenditure category × accounting period.',
+      map: {
+        'Project Number': ['Project Number', 'Project'],
+        'Award ID': ['Award Number', 'Award'],
+        'Department': ['Expenditure Org Code', 'Expenditure Organization', 'Organization'],
+        'Fund Code': ['Fund Code', 'Fund'],
+        'Cost Category': ['Expenditure Category', 'Cost Category'],
+        'Period': ['Period', 'Accounting Period', 'GL Period'],
+        'Amount': ['Amount', 'Burdened Cost', 'Expenditure Amount']
+      }
+    },
+    {
+      id: 'oracle-projects', dataset: 'projects', system: 'Oracle PPM', label: 'Oracle PPM project list',
+      note: 'One row per project, with its award and status.',
+      map: {
+        'Project Number': ['Project Number', 'Project'],
+        'Award ID': ['Award Number', 'Award'],
+        'Proposal ID': ['Proposal Number', 'Proposal ID', 'Institution Number'],
+        'Title': ['Project Title', 'Project Name'],
+        'Project Status': ['Project Status', 'Status'],
+        'Department': ['Award Department', 'Project Organization', 'Organization'],
+        'Fund Code': ['Fund Code', 'Fund'],
+        'Cost Share': ['Cost Share', 'Is Cost Share'],
+        'PI': ['Project PI Full Name', 'Project Manager', 'PI'],
+        'Start Date': ['Project Start Date', 'Start Date'],
+        'End Date': ['Project Completion Date', 'Project End Date', 'End Date'],
+        'Close Date': ['Project Close Date', 'Close Date']
+      }
+    },
+    {
+      id: 'infoed-status', dataset: 'status', system: 'InfoEd', label: 'InfoEd current-status report',
+      note: 'One row per record (or per increment) with the current status and the date it was set.',
+      map: {
+        'Record ID': ['Institution Number', 'Proposal Number', 'Record ID'],
+        'Workflow': ['Workflow'],
+        'Status': ['Current Proposal Status', 'Status'],
+        'Status Date': ['Status Date', 'Current Status Date', { after: 'Current Proposal Status' }]
+      }
+    },
+    {
+      id: 'org-map', dataset: 'orgmap', system: 'Any', label: 'Department and college list',
+      map: {
+        'Department Code': ['Department Code', 'Dept Code', 'Org Code'],
+        'Department Name': ['Department Name', 'Dept Name', 'Department'],
+        'College Code': ['College Code'],
+        'College Name': ['College Name', 'College']
+      }
+    },
+    {
+      id: 'fund-list', dataset: 'funds', system: 'Any', label: 'Fund list',
+      map: { 'Fund Code': ['Fund Code', 'Fund'], 'Fund Description': ['Fund Description', 'Description', 'Fund Name'] }
+    }
+  ];
+
+  function byId(id) {
+    for (var i = 0; i < PRESETS.length; i++) if (PRESETS[i].id === id) return PRESETS[i];
+    return null;
+  }
+
+  function forDataset(ds) { return PRESETS.filter(function (p) { return p.dataset === ds; }); }
+
+  /**
+   * Find each standard field's column in a header row.
+   * names: { field: [candidates] } (a preset's map, or the Data Dictionary's "your column name", which may
+   * hold several names separated by " | "). Unlisted fields are matched on their standard name.
+   * Returns { cols: {field: index}, missing: [required fields not found], used: {field: header} }.
+   */
+  function resolve(datasetId, headers, names, fieldList) {
+    var keys = headers.map(U.key);
+    var cols = {}, used = {}, missing = [];
+    (fieldList || Engine.model.sourceFields(datasetId)).forEach(function (fd) {
+      var cands = (names && names[fd.name]) || [];
+      if (typeof cands === 'string') cands = cands.split(/\s*\|\s*/);
+      cands = cands.concat([fd.name]);
+      var idx = -1;
+      for (var i = 0; i < cands.length && idx < 0; i++) {
+        var c = cands[i];
+        if (!c) continue;
+        if (typeof c === 'object' && c.after) {
+          var a = keys.indexOf(U.key(c.after));
+          if (a >= 0 && a + 1 < headers.length && (U.text(headers[a + 1]) === '' || /^column\s*\d+$/i.test(U.text(headers[a + 1])))) idx = a + 1;
+        } else {
+          idx = keys.indexOf(U.key(c));
+        }
+      }
+      if (idx >= 0) { cols[fd.name] = idx; used[fd.name] = U.text(headers[idx]) || '(blank header to the right of ' + (cands.filter(function (x) { return x && x.after; })[0] || {}).after + ')'; }
+      else if (fd.required) missing.push(fd.name);
+    });
+    return { cols: cols, missing: missing, used: used };
+  }
+
+  /** Pick the preset whose required fields all resolve and that matches the most columns. */
+  function detect(datasetId, headers) {
+    var best = null;
+    forDataset(datasetId).forEach(function (p) {
+      var r = resolve(datasetId, headers, p.map);
+      var score = Object.keys(r.cols).length - 100 * r.missing.length;
+      if (!best || score > best.score) best = { preset: p, score: score, result: r };
+    });
+    return best;
+  }
+
+  return { PRESETS: PRESETS, byId: byId, forDataset: forDataset, resolve: resolve, detect: detect };
+})();

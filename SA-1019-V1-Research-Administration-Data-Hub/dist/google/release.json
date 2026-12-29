@@ -1,0 +1,60 @@
+{
+  "product": "data-hub",
+  "version": "1.0.0",
+  "files": [
+    {
+      "name": "Dashboard",
+      "type": "SERVER_JS",
+      "file": "Dashboard.gs",
+      "sha256": "f2caf8ef79064a67fcd0ea184db24f89b9050cb59628733dde6278ff62b799dd"
+    },
+    {
+      "name": "DashboardPage",
+      "type": "HTML",
+      "file": "DashboardPage.html",
+      "sha256": "ff06a8ed777829bc4c59c2f337736e24406bd7f8f7e31b45adf16cc192883427"
+    },
+    {
+      "name": "Engine",
+      "type": "SERVER_JS",
+      "file": "Engine.gs",
+      "sha256": "13c52f5e1fbfe290e99be1f7d3bb4c76c9ecb0bf4d1d1737ec8d46d80b7ad79c"
+    },
+    {
+      "name": "Menu",
+      "type": "SERVER_JS",
+      "file": "Menu.gs",
+      "sha256": "8707f87e74c8382a4c015bbf1c10108a5ea871e760cbad02c4badc5a70ac9ba3"
+    },
+    {
+      "name": "Setup",
+      "type": "SERVER_JS",
+      "file": "Setup.gs",
+      "sha256": "7555c6bbcfb2f4906fb8250df0442f454e6d7601c579ac570db2654dac3ac540"
+    },
+    {
+      "name": "SetupPanel",
+      "type": "HTML",
+      "file": "SetupPanel.html",
+      "sha256": "b09bac96949a2b9fd0031b43bda8a0049fec9bc3babe37f27300586f08d56c94"
+    },
+    {
+      "name": "SheetIO",
+      "type": "SERVER_JS",
+      "file": "SheetIO.gs",
+      "sha256": "f954376964d6bcbd049404e4b9620592d450b0d2b8e5af7b2aaaa08be0836964"
+    },
+    {
+      "name": "Update",
+      "type": "SERVER_JS",
+      "file": "Update.gs",
+      "sha256": "22f1c8c3d9fd5175eb899611da49ee67f0095943b9452a3a4171ba39ee3b84e4"
+    },
+    {
+      "name": "appsscript",
+      "type": "JSON",
+      "file": "appsscript.json",
+      "sha256": "b7f0d39348dcedecc911b3b5829fe65d075799310c85883d1d855c1631bcab24"
+    }
+  ]
+}
