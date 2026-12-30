@@ -1,7 +1,7 @@
 """Connect people to projects in a Data Hub AI copy: a person's projects as lead PI or co-PI, or a project's people.
 
-  python people.py [COPY] --person "Jordan Rivera" [--person "J. Rivera"] [--role any|lead|co] [--out answers]
-  python people.py [COPY] --project 30001 [--out answers]
+  python people.py [COPY] --person "Jordan Rivera" [--person "J. Rivera"] [--role any|lead|co] [--workbook] [--out answers]
+  python people.py [COPY] --project 30001 [--workbook] [--out answers]
 
 Repeat --person for other spellings of the same person. Prints JSON, and writes a workbook with one line per project
 whose amounts are live formulas over the AI copy rows they come from.
@@ -96,6 +96,7 @@ def main(argv=None):
     p.add_argument('--person', action='append', default=[])
     p.add_argument('--role', choices=sorted(hub.ROLES), default='any')
     p.add_argument('--project', help='A Proposal Key, Proposal ID or Award ID')
+    p.add_argument('--workbook', action='store_true', help='Also write the workbook (when the person asks for it)')
     p.add_argument('--out', default='answers')
     a = p.parse_args(argv)
     if bool(a.person) == bool(a.project):
@@ -126,11 +127,13 @@ def main(argv=None):
                         seen.setdefault(hub.words(n), [n, set()])[1].add(role)
             x['people'] = [{'name': n, 'role': ' and '.join(r for r in ('Lead PI', 'Co-PI') if r in rs)} for n, rs in seen.values()]
         title, tag = 'Project ' + a.project, a.project
-    os.makedirs(a.out, exist_ok=True)
     path = os.path.join(a.out, 'people-%s-%s.xlsx' % (re.sub(r'[^\w-]+', '-', tag).strip('-'), dt.datetime.now().strftime('%Y%m%d-%H%M%S')))
     about = [[title], ['Role', a.role] if a.person else ['Projects', len(found)], ['Source', made], ['How to read this', hub.WHOLE + ' Amounts awarded and spent cover the fiscal years in the AI copy.']]
-    workbook(path, copy, found, about)
-    out.update({'projects_found': len(found), 'projects': [{k: v for k, v in x.items() if k != 'rows'} for x in found], 'workbook': path, 'formula_check': recalc_and_check(path)})
+    out.update({'projects_found': len(found), 'projects': [{k: v for k, v in x.items() if k != 'rows'} for x in found]})
+    if a.workbook:
+        os.makedirs(a.out, exist_ok=True)
+        workbook(path, copy, found, about)
+        out.update(workbook=path, formula_check=recalc_and_check(path))
     print(json.dumps(out, indent=1, default=str))
 
 

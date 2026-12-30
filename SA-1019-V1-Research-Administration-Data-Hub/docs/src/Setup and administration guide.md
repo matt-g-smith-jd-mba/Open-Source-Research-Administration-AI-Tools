@@ -222,16 +222,19 @@ The pages always show live numbers, so a correction in a source system changes p
 
 ## 7. Set up the Data Hub Assistant
 
-The assistant answers questions in plain English from the AI copy, and attaches a workbook to every answer showing how each number was worked out.
+The assistant answers questions in plain English from the AI copy, and checks every number against the Data Hub's monthly totals. After each answer it offers a workbook that shows how the number was worked out.
 
 1. **The AI copy.** It is written after each load, next to the workbook, as "*Workbook name* (AI copy)". Its link is on **Settings › AI copy file**. To write it now: **Data Hub › Write the AI copy now**.
 2. **Choose what the assistant can see.** On the Data Dictionary, set **Assistant sees** to **No** for any field to keep out, for example PI or Co-PIs. The next AI copy leaves it blank.
 3. **Upload the skill/plugin.**: Upload `data-hub-assistant.zip` from the release to your "skills" or "plugins" area. Your AI system may require the `data-hub-assistant` skill to be saved as either a .zip or a .skill file before you can upload it.
 4. **Give it the AI copy.** Use either way; both work the same:
    - **Google Drive:** connect a Google account that can open the AI copy.
-   - **Knowledge:** add the AI copy to the assistant's Knowledge. Some AI systems (e.g., Amazon Bedrock-based tools) bring it in as an Excel (.xlsx) file, which the assistant reads directly. Check whether your system updates the file each day. If it doesn't, replace it when you need newer numbers.
+   - **Knowledge:** add the AI copy to the assistant's Knowledge. Some AI systems (e.g., Amazon Bedrock-based tools) bring it in as an Excel (.xlsx) file, which the assistant reads directly. If the system's code tool can't open Knowledge files, the assistant totals the rows with the system's own spreadsheet tool and checks them against the Data Hub's monthly totals. The workbook then shows the totals and checks, but not each row. Check whether your system updates the file each day. If it doesn't, replace it when you need newer numbers.
 5. **Make a project** named "**Data Hub Assistant**" with these instructions:
-   > Answer questions about research administration numbers with the Data Hub Assistant skill. The data is the spreadsheet "*WORKBOOK NAME* (AI copy)". Use the Excel (.xlsx) file in your Knowledge if there is one. Look in Google Drive only if there isn't. Every number comes from the skill's scripts, with its verification workbook attached.
+   > Answer questions about research administration numbers with the Data Hub Assistant skill. The data is the spreadsheet "*WORKBOOK NAME* (AI copy)". Use the Excel (.xlsx) file in your Knowledge if there is one. Look in Google Drive only if there isn't. Follow the skill's steps to work out and check every number: with its scripts, or with your spreadsheet tool if your code tool can't open Knowledge files. Answer in the chat, then ask in bold whether the person wants the verification spreadsheet. Build it only if they say yes.
+
+   If the AI copy is an Excel (.xlsx) file in the assistant's Knowledge (e.g., Amazon Bedrock-based tools), use these instead. They keep the assistant from searching Google Drive, which takes time and adds cost:
+   > Answer questions about research administration numbers with the Data Hub Assistant skill. The data is the Excel file "*WORKBOOK NAME* (AI copy).xlsx" in your Knowledge. It is synced from a Google Sheet and holds the same data, so don't look for the Google Sheet or search Google Drive. If the person attached a copy to the chat, use that one instead. Follow the skill's steps to work out and check every number: with its scripts if the file is attached to the chat, or with your spreadsheet tool if it is in Knowledge. If you can't read the file, say so and ask the person to attach it. Give the date the data runs through. Answer in the chat, then ask in bold whether the person wants the verification spreadsheet. Build it only if they say yes.
 6. **Turn on assistant tools.** In some AI systems (e.g., Amazon Bedrock-based tools), you may need to turn on tools that allow the assistant to run code, analyze spreadsheets, and create artifacts (e.g., Excel, Word), etc.
 7. **Add conversation starters.** If your AI solution permits it, add conversation starters to help users know what types of questions they can ask.
 8. **Share the AI copy.** View only, with the people who will use the assistant. Share the AI copy, not the Data Hub Google Sheet workbook.

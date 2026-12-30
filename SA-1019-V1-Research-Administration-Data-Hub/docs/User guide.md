@@ -156,7 +156,7 @@ Each answer:
 
 - gives the period in words and the definition it used;
 - gives the data-through date;
-- attaches a **verification workbook**. Its **Answer** tab shows every number as a live formula, beside the value the assistant gave, with a PASS / FAIL check. **Rows** holds every record used, **Reconciliation** checks the totals against the Data Hub's own monthly totals, and **Sources** gives the definitions, notes and checks.
+- offers a **verification workbook**: answer yes to get it. Its **Answer** tab shows every number as a live formula, beside the value the assistant gave, with a PASS / FAIL check. **Rows** holds every record used, **Reconciliation** checks the totals against the Data Hub's own monthly totals, and **Sources** gives the definitions, notes and checks. In some AI systems the workbook shows the totals and checks but not each row; the assistant says so.
 
 It may also draw a chart when one helps.
 
@@ -181,4 +181,3 @@ What the assistant can't do:
 ---
 
 MIT license. Copyright © 2026 Smith-Atlas LLC.
-

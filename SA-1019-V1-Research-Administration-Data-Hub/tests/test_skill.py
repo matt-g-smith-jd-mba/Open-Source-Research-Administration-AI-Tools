@@ -68,7 +68,7 @@ class SkillTest(unittest.TestCase):
             hub.Measure(self.copy, 'hl_active')
 
     def test_answer_workbook(self):
-        j = self.run_answer('--measure', 'awd_amount', '--years', '2', '--by', 'college')
+        j = self.run_answer('--measure', 'awd_amount', '--years', '2', '--by', 'college', '--workbook')
         vals = {(r['group'], r['fiscal_year']): r['value'] for r in j['results']}
         self.assertEqual(vals[('C2', 2027)], 300)
         self.assertEqual(vals[('C1', 2026)], 50)        # same months (1–3) a year earlier: P5 is month 9, left out
@@ -97,6 +97,7 @@ class SkillTest(unittest.TestCase):
         with self.assertRaises(SystemExit) as e:
             hub.load(d)
         self.assertIn('attach the AI copy', str(e.exception))
+        self.assertIn('Working folder: ' + os.getcwd(), str(e.exception))   # says what it can see
 
     def test_no_path_given(self):
         out = json.loads(subprocess.check_output([sys.executable, os.path.join(SCRIPTS, 'answer.py'), '--measure', 'awd_amount', '--out', self.tmp],
@@ -128,6 +129,90 @@ class SkillTest(unittest.TestCase):
         wb['DATA'].cell(2, i).value = 12345
         wb.save(p)
         self.assertEqual(hub.load(p).rows[0][i - 1], 12345)
+
+    def verify(self, data):
+        return json.loads(subprocess.check_output([sys.executable, os.path.join(SCRIPTS, 'verify.py'), '--out', self.tmp, '--data', json.dumps(data)], cwd=tempfile.mkdtemp()))
+
+    def test_verify_totals_from_a_spreadsheet_tool(self):
+        from openpyxl import load_workbook
+        good = {'measure': 'exp_total', 'format': 'money', 'question': "What's =this?", 'results': [{'fy': 2027, 'value': 21, 'months': {'2': 21, '3': 0}}],
+                'reconcile': [{'fy': 2027, 'dataset': 'Expenditures', 'data_amount': 41, 'summary_amount': 41, 'data_rows': 4, 'summary_rows': 4}]}
+        j = self.verify(good)
+        self.assertEqual((j['checks'], j['results'][0]['formatted']), ('PASS', '$21'))
+        self.assertEqual(load_workbook(j['workbook']).sheetnames, ['Answer', 'Months', 'Checks', 'Sources'])
+        bad = json.loads(json.dumps(good))
+        bad['reconcile'][0]['summary_amount'] = 42
+        self.assertEqual(self.verify(bad)['checks'], 'FAIL')
+        bad = json.loads(json.dumps(good))
+        bad['results'][0]['months']['3'] = 5
+        self.assertEqual(self.verify(bad)['checks'], 'FAIL')
+        del good['reconcile']
+        self.assertEqual(self.verify(good)['checks'], 'NOT FULLY CHECKED')
+
+    def test_verify_ratio_and_groups(self):
+        rec = [{'fy': 2026, 'dataset': 'Submissions', 'data_amount': 1, 'summary_amount': 1, 'data_rows': 9, 'summary_rows': 9}]
+        j = self.verify({'measure': 'sub_success', 'format': 'percent', 'reconcile': rec, 'results': [{'fy': 2026, 'value': 3, 'second': 4, 'months': {'1': 3}, 'second_months': {'1': 4}}]})
+        self.assertEqual((j['results'][0]['formatted'], j['checks']), ('75.0%', 'PASS'))
+        g = {'measure': 'awd_count', 'format': 'count', 'reconcile': rec, 'complete_groups': True, 'results': [{'fy': 2026, 'value': 5, 'months': {'1': 5}}, {'fy': 2026, 'group': 'A', 'value': 2}, {'fy': 2026, 'group': 'B', 'value': 3}]}
+        self.assertEqual(self.verify(g)['checks'], 'PASS')
+        g['results'][2]['value'] = 4
+        self.assertEqual(self.verify(g)['checks'], 'FAIL')
+
+    def test_no_workbook_unless_asked(self):
+        d = tempfile.mkdtemp()
+        for script, args in (('answer.py', ['--measure', 'awd_amount']), ('people.py', ['--person', 'Ann Lee'])):
+            run = lambda *extra: json.loads(subprocess.check_output([sys.executable, os.path.join(SCRIPTS, script), self.path, '--out', d] + args + list(extra)))  # noqa: E731
+            j = run()
+            self.assertNotIn('workbook', j)
+            self.assertEqual(os.listdir(d), [])
+            self.assertEqual(j.get('reconciliation', 'PASS'), 'PASS')      # still checked
+            self.assertTrue(os.path.exists(run('--workbook')['workbook']))
+            for f in os.listdir(d):
+                os.remove(os.path.join(d, f))
+
+    def test_ready_made_code_matches_the_scripts(self):
+        """The Python in SKILL.md for spreadsheet tools gives the same numbers as the scripts, for every measure."""
+        import contextlib
+        import io
+        import re
+        try:
+            import pandas as pd
+        except ImportError:
+            self.skipTest('pandas is not installed')
+        with open(os.path.join(ROOT, 'skill', 'data-hub-assistant', 'SKILL.md'), encoding='utf-8') as f:
+            code = re.search(r'```python\n(.*?)```', f.read(), re.S).group(1)
+        code = '\n'.join(x[3:] if x.startswith('   ') else x for x in code.split('\n'))
+        data, tried = pd.read_excel(self.path, sheet_name='DATA'), 0
+        for header in (0, None):                      # tools read GUIDE with or without a header row
+            guide = pd.read_excel(self.path, sheet_name='GUIDE', header=header)
+            for mid in self.copy.measures:
+                try:
+                    m = hub.Measure(self.copy, mid)
+                except SystemExit:
+                    continue
+                for fy, last in ((2027, 3), (2026, 12)):
+                    for where in ({}, {'College Code': 'C2'}):
+                        line = 'MEASURE, YEARS, WHERE, BY, MONTHS = %r, [%d], %r, None, None' % (mid, fy, where)
+                        src = re.sub(r'^MEASURE, YEARS.*$', lambda _: line, code, flags=re.M)
+                        self.assertIn('\nWORKBOOK = False', src)
+                        printed = []
+                        for run in (src, src.replace('\nWORKBOOK = False', '\nWORKBOOK = True')):
+                            out = io.StringIO()
+                            with contextlib.redirect_stdout(out):
+                                exec(run, {'DATA': data.copy(), 'GUIDE': guide})
+                            printed.append(json.loads(out.getvalue()))
+                        short, j = printed
+                        self.assertEqual(short['checks'], 'PASS', (mid, fy))
+                        self.assertNotIn('reconcile', short)
+                        r = j['results'][0]
+                        got = (r['value'] / r['second'] if r['second'] else None) if 'second' in r else r['value']
+                        want = m.compute([('Fiscal Year', '=', fy), ('Fiscal Month', '<=', last)] + [(k, '=', v) for k, v in where.items()])
+                        self.assertAlmostEqual(got or 0, want or 0, 2, (mid, fy, where))
+                        self.assertAlmostEqual(short['results'][0]['value'] or 0, want or 0, 4, (mid, fy, where))
+                        self.assertNotIn("'", out.getvalue())   # safe inside single quotes
+                        self.assertEqual(self.verify(j)['checks'] == 'FAIL', False, (mid, fy))
+                        tried += 1
+        self.assertGreater(tried, 40)
 
     def test_ratio_and_records(self):
         j = self.run_answer('--measure', 'exp_rate')

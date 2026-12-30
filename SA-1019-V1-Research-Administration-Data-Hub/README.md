@@ -2,7 +2,7 @@
 
 A free, open-source reporting hub for sponsored research offices: a Google Sheets template that loads your
 proposal/awards system and financial system exports each morning, a dashboard for leaders, and an AI assistant skill
-that answers questions with a verification workbook behind every number.
+that answers questions, with a verification workbook on request.
 
 > **Version 1.0.0.** **Get the template:** [Make a copy of the Data Hub template](https://docs.google.com/spreadsheets/d/1fcQ1U1FTSqX-vVAnOsFuE8KzQepqOtb730hjog9PJfo/copy)
 > (opens a copy in your Google Drive, with the code inside, and you can preview the code beforehand).
@@ -32,7 +32,7 @@ that answers questions with a verification workbook behind every number.
 |---|---|
 | `src/engine/` | Platform-neutral JavaScript: data model, presets, fiscal years, formulas, summaries, checks, service levels. Shared with a planned Excel edition. |
 | `src/google/` | The Google layer: loading exports from Drive as a resumable job, writing tabs, menu, dashboard server. |
-| `skill/data-hub-assistant/` | The Data Hub Assistant: an open Agent Skill that answers from the AI copy and attaches a verification workbook to every number. Zip the folder to upload it. |
+| `skill/data-hub-assistant/` | The Data Hub Assistant: an open Agent Skill that answers from the AI copy, checks every number, and gives a verification workbook on request. Zip the folder to upload it. |
 | `src/dashboard/` | The dashboard web page. |
 | `dist/google/` | Built files that go inside the template (`node tools/build.js`). Do not edit these. |
 | `tools/` | Build, sample-data generator, workbook planner. |

@@ -2,10 +2,10 @@
 
   python answer.py [COPY] --measure exp_total [--fy 2027] [--period ytd] [--years 3]
                         [--by college] [--top 10] [--where "Sponsor=National Science Foundation"] ...
-                        [--person "Jordan Rivera" [--role lead|co]] [--records 25] [--chart] [--out answers]
+                        [--person "Jordan Rivera" [--role lead|co]] [--records 25] [--chart] [--workbook] [--out answers]
 
 COPY is the AI copy (.xlsx, or a folder with DATA.csv and GUIDE.csv). Leave it out to use the newest copy here. Prints a JSON summary with every number;
-writes a workbook whose Answer sheet works each number out with live SUMIFS / COUNTIFS formulas over the rows
+with --workbook, also writes a workbook whose Answer sheet works each number out with live SUMIFS / COUNTIFS formulas over the rows
 used, beside the value given and a PASS / FAIL check, plus the rows, a reconciliation with the Monthly Summary
 and the sources.
 
@@ -50,6 +50,7 @@ def main(argv=None):
     p.add_argument('--role', choices=sorted(hub.ROLES), default='any', help='With --person: any (default), lead or co')
     p.add_argument('--records', type=int, help='List up to N records behind the number instead of totals')
     p.add_argument('--chart', action='store_true', help='Also draw a PNG chart')
+    p.add_argument('--workbook', action='store_true', help='Also write the verification workbook (when the person asks for it)')
     p.add_argument('--out', default='answers', help='Folder for the workbook (and chart)')
     p.add_argument('--question', default='', help='The question, in the person\'s words, for the workbook')
     a = p.parse_args(argv)
@@ -104,10 +105,11 @@ def main(argv=None):
             val = m.compute(extra)
             results.append({'group': k, 'name': name, 'fiscal_year': y, 'value': val, 'formatted': hub.fmt(val, m.format)})
 
-    os.makedirs(a.out, exist_ok=True)
+    if a.workbook or a.chart:
+        os.makedirs(a.out, exist_ok=True)
     stamp = dt.datetime.now().strftime('%Y%m%d-%H%M%S')
     base = re.sub(r'[^\w-]+', '-', '%s-%s%s' % (m.id, a.period, '-by-' + a.by if a.by else '')).strip('-')
-    path = os.path.join(a.out, '%s-%s.xlsx' % (base, stamp))
+    path = os.path.join(a.out, '%s-%s.xlsx' % (base, stamp)) if a.workbook else None
 
     used = set()
     for k, _ in groups:
@@ -126,7 +128,7 @@ def main(argv=None):
     summary = {
         'question': a.question, 'measure': m.id, 'measure_name': m.name, 'definition': m.description, 'format': m.format,
         'period': plabel, 'months': [m1, m2], 'fiscal_years': years, 'filters': ['%s %s %s' % w for w in where],
-        'by': a.by, 'results': results, 'rows_used': len(used), 'workbook': path,
+        'by': a.by, 'results': results, 'rows_used': len(used),
         'reconciliation': info['reconciliation'], 'copy_made': hub.text(copy.about.get('Made')),
         'data_through': {k: hub.text(copy.about.get(k + ' through')) for k in ('Awards', 'Submissions', 'Expenditures')},
         'contact': hub.text(copy.about.get('Contact')), 'institution': hub.text(copy.about.get('Institution')),
@@ -137,7 +139,8 @@ def main(argv=None):
         summary['records'] = [{c: hub.text(copy.v(copy.rows[i], c)) for c in RECORD_COLS if c in copy.col} for i in records]
     if a.chart:
         summary['chart'] = draw_chart(os.path.join(a.out, '%s-%s.png' % (base, stamp)), m, results, dim, years, plabel, copy)
-    summary['formula_check'] = recalc_and_check(path)
+    if path:
+        summary.update(workbook=path, formula_check=recalc_and_check(path))
     print(json.dumps(summary, indent=1, default=str))
 
 
@@ -298,7 +301,8 @@ def write_workbook(path, copy, m, a, years, m1, m2, plabel, where, dim, groups, 
 
     rec = reconciliation(wb, copy, m, years, m1, m2, head_font, head_fill)
     sources(wb, copy, m, where, plabel, head_font, head_fill)
-    wb.save(path)
+    if path:
+        wb.save(path)
     return {'reconciliation': rec}
 
 

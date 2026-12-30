@@ -27,14 +27,13 @@ def _cell(v):
 
 
 # -- finding and opening the copy -----------------------------------------------------------------------------
-NOT_FOUND = ('No AI copy was found among the files this code can see. If it is in Knowledge or attached, it was not handed to the '
-             'code tool: run this again with the file in the tool\'s files input, using the exact name or ID the file listing shows, '
-             'or give its path after the script name. Otherwise ask the person to attach the AI copy (.xlsx). '
-             'Text excerpts of the copy are not enough to work out numbers.')
+NOT_FOUND = ('No AI copy was found among the files this code can see (listed below). If it is in Knowledge or attached, run this again '
+             'with the file handed to the code tool, using the exact name or ID the file listing shows, or give its path after the '
+             'script name. Otherwise ask the person to attach the AI copy (.xlsx). Text excerpts are not enough to work out numbers.')
 NOT_A_COPY = 'This file has no DATA and GUIDE tabs. Use the AI copy the Data Hub writes each morning.'
 # Where AI systems put attachments and Knowledge files. The second list is searched only if the first has no copy.
 PLACES = ['.', '/mnt', '/project', '/workspace', '/knowledge', '/data', '/uploads', '/files']
-MORE_PLACES = ['~', tempfile.gettempdir()]
+MORE_PLACES = ['~', tempfile.gettempdir(), '/']
 SKIP = {'node_modules', '__pycache__', 'site-packages', 'proc', 'sys', 'dev', 'usr', 'lib', 'lib64', 'bin', 'sbin', 'etc', 'boot'}
 
 
@@ -69,6 +68,27 @@ def _search(root, depth=5, most=20000):
         if seen > most:
             break
     return found
+
+
+def visible(most=25):
+    """What this code can see, for the message when no copy is found: the working folder and any data files."""
+    here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    lines, seen = ['Working folder: ' + os.getcwd()], set()
+    for place in PLACES + MORE_PLACES:
+        root = os.path.abspath(os.path.expanduser(place))
+        for n, (folder, subs, files) in enumerate(os.walk(root)):
+            level = os.path.relpath(folder, root).count(os.sep) + (folder != root)
+            subs[:] = [] if level >= 5 else sorted(d for d in subs if d not in SKIP and d != 'skills' and not d.startswith('.') and os.path.join(folder, d) != here)
+            for f in sorted(files):
+                p = os.path.join(folder, f)
+                if f.lower().endswith(('.xlsx', '.xlsm', '.xls', '.csv', '.parquet', '.json', '.db', '.zip')) and os.path.realpath(p) not in seen and folder != here:
+                    seen.add(os.path.realpath(p))
+                    if len(seen) <= most:
+                        lines.append('  ' + p)
+            if n > 5000:
+                break
+    lines.insert(1, 'Data files seen: %d' % len(seen))
+    return '\n'.join(lines)
 
 
 def _made(path):
@@ -111,7 +131,7 @@ def load(path=None):
     if not path or (os.path.isdir(path) and not os.path.exists(os.path.join(path, 'DATA.csv'))):
         found = find(path)
         if not found:
-            raise SystemExit(NOT_FOUND)
+            raise SystemExit(NOT_FOUND + '\n' + visible())
         path, others = found[0], found[1:]
     if not os.path.exists(path):
         raise SystemExit('There is no file at %s. Leave the path out and the copy is found for you.' % path)
