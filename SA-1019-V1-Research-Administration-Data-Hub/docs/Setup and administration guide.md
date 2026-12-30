@@ -4,6 +4,22 @@ Version 1.0.0. For the person who installs the Data Hub and keeps it running. Al
 
 People who only use the dashboard or the assistant need the [**User Guide**](https://github.com/matt-g-smith-jd-mba/Open-Source-Research-Administration-AI-Tools/blob/main/SA-1019-V1-Research-Administration-Data-Hub/docs/User%20guide.md) instead.
 
+## Contents
+
+1. **[What you are setting up](#1-what-you-are-setting-up)**
+2. **[Before you start](#2-before-you-start)**
+3. **[Get your copy](#3-get-your-copy)**
+4. **[Run Set up](#4-run-set-up)**<br>[Step 1: Branding](#step-1-branding) · [Step 2: Fiscal year](#step-2-fiscal-year) · [Step 3: Data](#step-3-data) · [Step 4: Counting and time](#step-4-counting-and-time) · [Step 5: Org Map](#step-5-org-map) · [Linking spending to awards](#linking-spending-to-awards) · [Step 6: Load](#step-6-load) · [Step 7: Schedule](#step-7-schedule) · [Step 8: Dashboard](#step-8-dashboard)
+5. **[The Statuses document](#5-the-statuses-document)**<br>[Status History: one source for every status](#status-history-one-source-for-every-status) · [Year-end snapshots](#year-end-snapshots)
+6. **[Check the first load](#6-check-the-first-load)**
+7. **[Set up the Data Hub Assistant](#7-set-up-the-data-hub-assistant)**
+8. **[Running it day to day](#8-running-it-day-to-day)**
+9. **[Changing what it shows](#9-changing-what-it-shows)**<br>[Charts tab: titles, captions, order, on or off](#91-charts-tab-titles-captions-order-on-or-off) · [Measures tab: how each number is worked out](#92-measures-tab-how-each-number-is-worked-out) · [Data Dictionary: columns of each export](#93-data-dictionary-columns-of-each-export) · [Service levels](#94-service-levels)
+10. **[Adding data](#10-adding-data)**<br>[A column your export has](#101-a-column-your-export-has) · [A whole new dataset](#102-a-whole-new-dataset) · [A chart of your own](#103-a-chart-of-your-own)
+11. **[Updating the Data Hub](#11-updating-the-data-hub)**<br>[One-step update](#one-step-update) · [Manual update](#manual-update)
+12. **[Troubleshooting](#12-troubleshooting)**
+13. **[Reference](#13-reference)**<br>[The Data Hub menu](#the-data-hub-menu) · [Settings](#settings) · [Dashboard pages and charts](#dashboard-pages-and-charts) · [Tabs](#tabs)
+
 ---
 
 ## 1. What you are setting up
@@ -623,3 +639,5 @@ The [reference](Data%20Hub%20reference.md#4-the-tabs-one-by-one) describes every
 ---
 
 MIT license. Copyright © 2026 Smith-Atlas LLC. Source, releases, and issues: github.com/matt-g-smith-jd-mba/Open-Source-Research-Administration-AI-Tools
+
+
