@@ -91,7 +91,7 @@ The preview shows the header and chart colors as you type.
 
 ### Step 2: Fiscal year
 
-- **Starts in:** July, October or January. Fiscal years are named by the year they end in (July 2026 – June 2027 is FY2027).
+- **Starts in:** July, October, or January. Fiscal years are named by the year they end in (July 2026 – June 2027 is FY2027).
 - **First fiscal year to load.** *Auto* keeps one year before the years shown and moves on by itself each fiscal year. Or type a year. Earlier submissions are skipped; earlier awards and expenditures are kept for budgets and balances, but not charted by year.
 - **Fiscal years shown:** how many years the charts compare (default 5).
 - **As-of date:** leave it as *Today*. To check the Data Hub against an older report, type that report's date, such as 2026-06-30. Active awards, ending soon, pace and service levels then use that day. Change it back afterwards.
@@ -124,7 +124,7 @@ Before this step, fill in your Statuses document (section 5) and put it in the e
 
 ### Step 5: Org Map
 
-The Org Map lists every department code and name with its college code and name. Pages roll up by college through it. Load it like the other exports (a file whose name contains "Org Map", with the columns Department Code, Department Name, College Code, College Name), or type it straight into the Org Map tab. After the first load, the Data Quality tab lists any department in your exports that is missing from the Org Map. When a department moves college, change it here; history follows the department's college *today*.
+The Org Map lists every department code and name with its college code and name. Pages roll up by college through it. Load it like the other exports (a file whose name contains "**Org Map**", with the columns Department Code, Department Name, College Code, College Name), or type it straight into the Org Map tab. After the first load, the Data Quality tab lists any department in your exports that is missing from the Org Map. When a department moves college, change it here; history follows the department's college *today*.
 
 **No departments in your exports?** List each college as its own department on the Org Map, and put the college in the export's department column. Every record needs a department or college code or name that is on the Org Map; Checks counts the ones that aren't.
 
@@ -160,7 +160,7 @@ The dashboard is published from the workbook's code. Do this once:
 4. **Deploy**, allow the permissions, and **copy the Web app URL**.
 5. Back in the panel (or on Settings), paste it into **Dashboard link**.
 
-Share that link with colleagues. Updates installed with Data Hub › Install update republish it at the same address.
+Share that link with colleagues. Updates installed with **Data Hub › Install** update republish it at the same address.
 
 ## 5. The Statuses document
 
@@ -174,7 +174,7 @@ This document is the only place that decides what counts, what an open or closed
 
 **How it is applied**
 
-- A submission counts when both its status and its type count. An award increment counts when its type counts.
+- A proposal submission counts when both its status and its type count. An award increment counts when its type counts.
 - **Success rate = won ÷ (won + not won).** Undecided proposals are left out until there is a decision, and so are statuses marked *Leave out*, such as Withdrawn.
 - **Pre-proposals** marked *Separately* have their own count, so a pre-proposal and its full proposal are never two proposals.
 - A status or type that is not in the document is **not counted**. Checks says how many rows that affects, and Data Quality lists them.
@@ -196,8 +196,8 @@ A record's status is always the latest entry in Status History, up to the as-of 
 | Column | Needed? | Notes |
 |---|---|---|
 | Proposal ID | Yes | The same ID as in Awards and Submissions |
-| Action Number | If you have it | The increment, amendment or modification the status belongs to |
-| Action Type | If you have it | Supplement, continuation, no-cost extension and so on |
+| Action Number | If you have it | The increment, amendment, or modification the status belongs to |
+| Action Type | If you have it | Supplement, continuation, no-cost extension, and so on |
 | Status | Yes | Spelled as in the Statuses document |
 | Sub-status | If you have them | |
 | Status Date | Yes | With the time, if your system has it |
@@ -213,7 +213,7 @@ The pages always show live numbers, so a correction in a source system changes p
 
 1. **Checks tab.** Every check should say PASS. REVIEW means something to look at (for example expenditures on projects with no award); FAIL means something is wrong (for example a required column was empty).
 2. **Data Quality** (Data Hub › Show technical tabs) lists the rows behind each REVIEW, to correct in the source systems.
-3. **Compare three numbers** with reports you trust, for example this year's award dollars, last year's expenditures and the number of submissions last year. Use **Download** on the dashboard chart to see exactly which rows were counted.
+3. **Compare three numbers** with reports you trust, for example this year's award dollars, last year's expenditures, and the number of submissions last year. Use **Download** on the dashboard chart to see exactly which rows were counted.
 4. **Data Hub › Run test build (timing)** times every page against your data. Pages should take under 30 seconds the first time and are instant after that.
 
 ## 7. Set up the Data Hub Assistant
@@ -222,12 +222,13 @@ The assistant answers questions in plain English from the AI copy, and attaches 
 
 1. **The AI copy.** It is written after each load, next to the workbook, as "*Workbook name* (AI copy)". Its link is on **Settings › AI copy file**. To write it now: **Data Hub › Write the AI copy now**.
 2. **Choose what the assistant can see.** On the Data Dictionary, set **Assistant sees** to **No** for any field to keep out, for example PI or Co-PIs. The next AI copy leaves it blank.
-3. **In Claude:** open **Plugins**, choose **Add › Upload plugin**, and upload `data-hub-assistant.zip` from the release. On Team and Enterprise plans an owner may need to allow plugins and skills.
-4. **Connect Google Drive** in Claude, with an account that can open the AI copy.
-5. **Make a project** named "Data Hub Assistant" with these instructions:
-   > Answer questions about research administration numbers with the Data Hub Assistant skill. The data is the Google Sheet "*Workbook name* (AI copy)" in Google Drive. Every number comes from the skill's scripts, with its verification workbook attached.
-6. **Share the AI copy**, view only, with the people who will use the assistant. Share the AI copy, not the workbook.
-7. Paste the project's link into **Settings › Assistant link** and run **Data Hub › Refresh summaries and checks**. An **Ask the Data Hub Assistant** button appears on the dashboard.
+3. **Upload the skill/plugin.**: Upload `data-hub-assistant.zip` from the release to your "skills" or "plugins" area. Your AI system may require the `data-hub-assistant` skill to be saved as either a .zip or a .skill file before you can upload it.
+4. **Connect Google Drive.** Use a Google account that can open the AI copy.
+5. **Make a project** named "**Data Hub Assistant**" with these instructions:
+   > Answer questions about research administration numbers with the Data Hub Assistant skill. The data is the Google Sheet "*WORKBOOK NAME* (AI copy)" in Google Drive or in your Knowledge. Every number comes from the skill's scripts, with its verification workbook attached.
+6.**Turn on assistant tools.** In some AI systems (e.g., Amazon Bedrock-based tools), you may need to turn on tools that allow the assistant to run code, analyze spreadsheets, and create artifacts (e.g., Excel, Word), etc. 
+7. **Share the AI copy.** View only, with the people who will use the assistant. Share the AI copy, not the Data Hub Google Sheet workbook.
+8. Paste the project's link into **Settings › Assistant link** of the Data Hub Google Sheet workbook and run **Data Hub › Refresh summaries and checks**. An **Ask the Data Hub Assistant** button appears on the dashboard.
 
 ## 8. Running it day to day
 
