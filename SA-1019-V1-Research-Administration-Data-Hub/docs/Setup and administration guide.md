@@ -226,9 +226,10 @@ The assistant answers questions in plain English from the AI copy, and attaches 
 4. **Connect Google Drive.** Use a Google account that can open the AI copy.
 5. **Make a project** named "**Data Hub Assistant**" with these instructions:
    > Answer questions about research administration numbers with the Data Hub Assistant skill. The data is the Google Sheet "*WORKBOOK NAME* (AI copy)" in Google Drive or in your Knowledge. Every number comes from the skill's scripts, with its verification workbook attached.
-6.**Turn on assistant tools.** In some AI systems (e.g., Amazon Bedrock-based tools), you may need to turn on tools that allow the assistant to run code, analyze spreadsheets, and create artifacts (e.g., Excel, Word), etc. 
-7. **Share the AI copy.** View only, with the people who will use the assistant. Share the AI copy, not the Data Hub Google Sheet workbook.
-8. Paste the project's link into **Settings › Assistant link** of the Data Hub Google Sheet workbook and run **Data Hub › Refresh summaries and checks**. An **Ask the Data Hub Assistant** button appears on the dashboard.
+6.**Turn on assistant tools.** In some AI systems (e.g., Amazon Bedrock-based tools), you may need to turn on tools that allow the assistant to run code, analyze spreadsheets, and create artifacts (e.g., Excel, Word), etc.
+7. **Add conversation starters.** If you AI solution permits it, add conversation starters to help users know what types of questions they can ask.
+8. **Share the AI copy.** View only, with the people who will use the assistant. Share the AI copy, not the Data Hub Google Sheet workbook.
+9. Paste the project's link into **Settings › Assistant link** of the Data Hub Google Sheet workbook and run **Data Hub › Refresh summaries and checks**. An **Ask the Data Hub Assistant** button appears on the dashboard.
 
 ## 8. Running it day to day
 
