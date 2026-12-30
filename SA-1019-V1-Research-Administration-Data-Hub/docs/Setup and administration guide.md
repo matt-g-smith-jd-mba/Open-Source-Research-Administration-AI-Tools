@@ -238,7 +238,7 @@ The assistant answers questions in plain English from the AI copy, and attaches 
 | A check says FAIL | Read its message on Checks and the latest entry on the **Log** tab. The previous data is still in place. |
 | An export's column was renamed | Add the new header to **Your column name** on the Data Dictionary, then **Data Hub › Reload one export…**. |
 | You fixed a file and want it in now | **Data Hub › Reload one export…** |
-| A status, type or target changed | Edit your **Statuses document**. The next load picks it up; the Log lists what changed. |
+| A status, type, or target changed | Edit your **Statuses document**. The next load picks it up; the Log lists what changed. |
 | A fiscal year is final | **Data Hub › Save year-end snapshot…** |
 | Departments changed | Edit the **Org Map** (or replace its export) and reload it. |
 | The dashboard looks out of date | **Data Hub › Refresh summaries and checks**. |
@@ -248,27 +248,27 @@ What the dashboard shows while a load runs: pages already worked out stay availa
 
 ## 9. Changing what it shows
 
-You can change titles, definitions and charts on three tabs, with no code. Changes show on the dashboard after the next refresh (**Data Hub › Refresh summaries and checks**).
+You can change titles, definitions, and charts on three tabs with no code. Changes show on the dashboard after the next refresh (**Data Hub › Refresh summaries and checks**).
 
 ### 9.1 Charts tab: titles, captions, order, on or off
 
-Each row is a chart. Edit **Title**, **Caption** or **Order**, or set **On** to No to hide it. Don't change the **Chart ID** of a built-in chart; that's how the Data Hub recognizes it.
+Each row is a chart. Edit **Title**, **Caption** or **Order**, or set **On** to **No** to hide it. Don't change the **Chart ID** of a built-in chart; that's how the Data Hub recognizes it.
 
 ### 9.2 Measures tab: how each number is worked out
 
-Each row is a measure: a count, sum, median or ratio of one dataset, with filters.
+Each row is a measure: a count, sum, median, or ratio of one dataset, with filters.
 
 | Column | Meaning |
 |---|---|
 | Measure ID | The name charts use. Keep it for built-in measures. |
-| Name, Description | Shown on the dashboard, in downloads and in the AI copy. |
+| Name, Description | Shown on the dashboard, in downloads, and in the AI copy. |
 | Dataset | The tab it reads: Awards, Submissions, Expenditures, Cost Share, Award Summary, Finished Times, or a dataset you added. |
-| Aggregation | Count, Sum, Average, Median or Ratio. |
+| Aggregation | Count, Sum, Average, Median, or Ratio. |
 | Value field | The column summed or counted (for a Ratio, `=` and the numerator's Measure ID). |
 | Filters | Conditions, separated by `;`, for example `Is Cost Share=No; Cost Group=Indirect`. Use `=`, `<>`, `>`, `>=`, `<`, `<=`. |
 | Second measure | For a Ratio, the denominator's Measure ID. For a Sum, a measure to add. |
 | Year field | The column that sets the fiscal year (usually Fiscal Year; blank for "today" measures). |
-| Format | count, money, percent or days. |
+| Format | count, money, percent, or days. |
 | Target, Warning, Better | Optional thresholds; Better is "higher" or "lower". |
 | On | No hides the measure everywhere. |
 
