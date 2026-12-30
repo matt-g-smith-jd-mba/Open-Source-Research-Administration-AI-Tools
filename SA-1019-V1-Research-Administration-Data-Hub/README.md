@@ -10,7 +10,7 @@ that answers questions with a verification workbook behind every number.
 
 ## Guides
 
-- [Setup and administration guide](docs/Setup%20and%20administration%20guide.md): installing, running, changing and updating the Data Hub, and adding your own datasets and charts.
+- [Setup and administration guide](docs/Setup%20and%20administration%20guide.md): installing, running, changing, and updating the Data Hub, and adding your own datasets and charts.
 - [Example files](templates/README.md): what each export should look like, with a small set you can load to try the Data Hub.
 - [User guide](docs/User%20guide.md): reading the dashboard, downloading charts, and asking the Data Hub Assistant questions.
 
