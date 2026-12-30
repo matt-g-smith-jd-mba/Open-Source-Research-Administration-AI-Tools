@@ -316,7 +316,7 @@ The built-in measures:
 
 ### 9.3 Data Dictionary: columns of each export
 
-One row per column of every dataset. **Your column name** is how your export spells it (several, separated by `|`). **Type** is text, number, money, date or datetime. **Calculated** columns have a **Formula template** and are filled in by the Data Hub. **Assistant sees** controls the AI copy. Below the fields are the **Notes**.
+One row per column of every dataset. **Your column name** is how your export spells it (several, separated by `|`). **Type** is text, number, money, date, or datetime. **Calculated** columns have a **Formula template** and are filled in by the Data Hub. **Assistant sees** controls the AI copy. Below the fields are the **Notes**.
 
 ### 9.4 Service levels
 
@@ -324,7 +324,7 @@ They come from the Workflows tab of your Statuses document and from Status Histo
 
 - **Waiting now:** Portfolio Health shows how many records are in each area today and for how long. An area is a dashboard status; the steps that share one are shown together.
 - **Team time and holds are kept apart.** Targets count only days when the clock is *Running*. Days *On hold* are shown separately, with who they are waiting on.
-- **How long things take:** *Median days to finish* compares initial awards, supplements, continuations and so on, by the date they finished. The time is split into days with the team and days on hold.
+- **How long things take:** *Median days to finish* compares initial awards, supplements, continuations, and so on, by the date they finished. The time is split into days with the team and days on hold.
 - The times are worked out from the whole history at every refresh. A record that the Data Hub first saw part way through a workflow gets no total for that workflow, because its start is not known.
 
 ## 10. Adding data
@@ -335,9 +335,9 @@ On the Data Dictionary, add a row: the **Dataset**, a **Standard field** name of
 
 ### 10.2 A whole new dataset
 
-For example advance spending accounts, award closeouts or accounts receivable. No code is needed.
+For example advance spending accounts, award closeouts, or accounts receivable. No code is needed.
 
-1. On the Data Dictionary, add **one row per column** of the new export, with a **new name** in the Dataset column, for example `Receivables`. Fill in **Standard field**, **Your column name** and **Type** as usual.
+1. On the Data Dictionary, add **one row per column** of the new export, with a **new name** in the Dataset column, for example `Receivables`. Fill in **Standard field**, **Your column name**, and **Type** as usual.
 2. In the **Key** column, mark the columns that play these roles. Only Date and Amount are needed for charts by fiscal year; the rest are optional.
 
 | Key | Mark the column that holds… | The Data Hub adds |
@@ -351,7 +351,7 @@ For example advance spending accounts, award closeouts or accounts receivable. N
 3. Put the export in the exports folder with the dataset's name in its file name (for example `Receivables 2026-12.csv`), or set **Settings › "Receivables file name contains"**.
 4. **Data Hub › Load all exports now.**
 
-The Data Hub then adds a **Receivables** tab, two measures (`x_receivables_count`, `x_receivables_amount`) and three charts (key figures, by fiscal year, top 10 departments). If the name matches a "Coming soon" card (**Advance Accounts**, **Closeouts**, **Receivables**), the charts take that card's place on Portfolio Health. Otherwise they appear on a new **More data** page. Retitle, reorder or hide them on the Charts tab like any other chart.
+The Data Hub then adds a **Receivables** tab, two measures (`x_receivables_count`, `x_receivables_amount`) and three charts (key figures, by fiscal year, top 10 departments). If the name matches a "Coming soon" card (**Advance Accounts**, **Closeouts**, **Receivables**), the charts take that card's place on Portfolio Health. Otherwise they appear on a new **More data** page. Retitle, reorder, or hide them on the Charts tab like any other chart.
 
 To add a calculated column (for example days outstanding), add a Data Dictionary row with a **Formula template**, using `[[Column]]` for a column on the same row, for example `=IF([[Invoice Date]]="","",CFG_today-[[Invoice Date]])`. Then use it in a measure filter, such as `Days Outstanding>90`.
 
@@ -437,7 +437,7 @@ Your data, settings and tabs are not touched. **Data Hub › Undo last update** 
 | Load status | Shows how far the current load or refresh has got. |
 | Resume load | Restarts a load that has stopped moving (it carries on where it was). |
 | Cancel load | Stops the current load and puts the previous data back. |
-| Refresh summaries and checks | Rebuilds the summaries, checks and dashboard tabs without loading files (also writes the AI copy). |
+| Refresh summaries and checks | Rebuilds the summaries, checks, and dashboard tabs without loading files (also writes the AI copy). |
 | Save year-end snapshot… |  |
 | Write the AI copy now | Writes the values-only copy the Data Hub Assistant answers from. |
 | Show technical tabs | Shows the tabs the Data Hub rebuilds by itself (Award Summary, Log, DASH_ tabs and so on). |
@@ -470,7 +470,7 @@ Your data, settings and tabs are not touched. **Data Hub › Undo last update** 
 | First fiscal year to load | Auto | Auto = one year before the years shown, moving on by itself each fiscal year. Or type a year such as 2021. Earlier submissions are skipped. |
 | Fiscal years shown | 5 | The current year and the years before it, oldest first. |
 | As-of date | Today | Today, or a fixed date such as 2026-06-30 to check the Data Hub against a report from that day. Active awards, ending soon, pace and service levels use it. |
-| Load earlier award history | Yes | Yes = awards and expenditures from before the first fiscal year are loaded too, so each award's budget, spending, sponsor and PI are complete. They are never charted by year. |
+| Load earlier award history | Yes | Yes = awards and expenditures from before the first fiscal year are loaded too, so each award's budget, spending, sponsor, and PI are as complete as possible; few awards will exceed this length of time. |
 
 **Counting rules**
 
@@ -479,7 +479,7 @@ Your data, settings and tabs are not touched. **Data Hub › Undo last update** 
 | Research program types | Research-Basic, Research-Applied, Research-Development | Program types grouped as Research (the HERD Survey grouping). Separate with commas. |
 | Indirect cost categories | Facilities and Administration, F&A, Indirect Costs | Expenditure categories that are indirect (F&A) costs. Every other category is direct. |
 | Cost share fund text | Cost Share | When projects have no Cost Share column, a fund whose description contains this text is cost share. |
-| Closed project statuses | Closed | Used with a Projects export: project statuses that mean closed after the final invoice. An award is closed when all its non-cost-share projects are. |
+| Closed project statuses | Closed | Used with a Projects export: project statuses that mean closed after the final invoice. An award is closed when all its projects are. |
 | Canceled project statuses | Cancelled, Canceled | Canceled projects are ignored when deciding whether an award is closed. |
 | Parts in a base number | 1 | How many parts of a proposal ID, separated by "-" or ".", make up the number that its supplements and continuations share. 1: 4015732-01 belongs to 4015732 (InfoEd, Kuali). 2: 26-0001-P0001 belongs to 26-0001 (Cayuse). 0: the whole ID. An ID with its own line on the ID List always stays separate. |
 | Characters in a base number | 0 | Only when IDs have no separators: how many characters at the start make up the base number. 0 = use the parts above. |
