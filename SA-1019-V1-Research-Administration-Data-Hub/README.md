@@ -1,7 +1,7 @@
 # Research Administration Data Hub
 
 A free, open-source reporting hub for sponsored research offices: a Google Sheets template that loads your
-proposal-system and financial-system exports each morning, a dashboard for leaders, and an AI assistant skill
+proposal/awards system and financial system exports each morning, a dashboard for leaders, and an AI assistant skill
 that answers questions with a verification workbook behind every number.
 
 > **Version 1.0.0.** **Get the template:** [Make a copy of the Data Hub template](https://docs.google.com/spreadsheets/d/1fcQ1U1FTSqX-vVAnOsFuE8KzQepqOtb730hjog9PJfo/copy)
