@@ -5,20 +5,20 @@ proposal/awards system and financial system exports each morning, a dashboard fo
 that answers questions with a verification workbook behind every number.
 
 > **Version 1.0.0.** **Get the template:** [Make a copy of the Data Hub template](https://docs.google.com/spreadsheets/d/1fcQ1U1FTSqX-vVAnOsFuE8KzQepqOtb730hjog9PJfo/copy)
-> (opens a copy in your Google Drive, with the code inside).
+> (opens a copy in your Google Drive, with the code inside, and you can preview the code beforehand).
 > Then follow the setup and administration guide.
 
 ## Guides
 
 - [Setup and administration guide](docs/Setup%20and%20administration%20guide.md): installing, running, changing and updating the Data Hub, and adding your own datasets and charts.
 - [Example files](templates/README.md): what each export should look like, with a small set you can load to try the Data Hub.
-- [User guide](docs/User%20guide.md): reading the dashboard, downloading charts and asking the Data Hub Assistant.
+- [User guide](docs/User%20guide.md): reading the dashboard, downloading charts, and asking the Data Hub Assistant questions.
 
 ## How it fits together
 
 | Part | What it is |
 |---|---|
-| Template Sheet | Copy it (File › Make a copy). The code is inside; there is nothing to paste. Updates install from the menu (Data Hub › Install update…). |
+| Template Google Sheet | Copy it. The code is inside; there is nothing to paste. Updates install from the menu (Data Hub › Install update…). |
 | Set up panel | Branding, fiscal year, export folders and presets, Org Map, first load, daily schedule. |
 | Statuses document | Which statuses and types count, what is open, closed, won or not won, and the target for each step. One spreadsheet you own, made from `templates/Statuses template.xlsx`. Rules can start and end on a date, so a change never rewrites the past. |
 | Dashboard | A web app published from your copy (Deploy › New deployment is the one manual step). |
@@ -29,7 +29,7 @@ that answers questions with a verification workbook behind every number.
 
 | Folder | Contents |
 |---|---|
-| `src/engine/` | Platform-neutral JavaScript: data model, presets, fiscal years, formulas, summaries, checks, service levels. Shared with the future Excel edition. |
+| `src/engine/` | Platform-neutral JavaScript: data model, presets, fiscal years, formulas, summaries, checks, service levels. Shared with a planned Excel edition. |
 | `src/google/` | The Google layer: loading exports from Drive as a resumable job, writing tabs, menu, dashboard server. |
 | `skill/data-hub-assistant/` | The Data Hub Assistant: an open Agent Skill that answers from the AI copy and attaches a verification workbook to every number. Zip the folder to upload it. |
 | `src/dashboard/` | The dashboard web page. |
@@ -49,9 +49,4 @@ npm run verify    # end-to-end: plan a workbook from sample data, recalculate it
 
 ## Data safety
 
-This repository and the template contain **only made-up sample data**. Never commit real exports, a loaded
-copy of the template, AI copies, chart workbooks or screenshots of real data.
-
-## License
-
-MIT © 2026 Smith-Atlas LLC. Published as-is; suggestions and pull requests are welcome.
+This repository and the template contain **only made-up sample data**. 
