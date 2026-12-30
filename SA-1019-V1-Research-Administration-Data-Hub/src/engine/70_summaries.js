@@ -87,7 +87,7 @@ Engine.summaries = (function () {
       '=IF(OR(' + c('First Start') + '="",' + c('Latest End') + '="",' + c('Latest End') + '<=' + c('First Start') + '),"",MAX(0,MIN(1,(CFG_today-' + c('First Start') + ')/(' + c('Latest End') + '-' + c('First Start') + '))))',
       '=IF(' + c('Latest End') + '="","No",IF(' + c('Latest End') + '>=CFG_today,"Yes","No"))',
       '=IF(' + c('Active') + '="Yes",' + c('Latest End') + '-CFG_today,"")',
-      '=IF(OR(' + c('Active') + '<>"Yes",' + c('Pct Spent') + '="",' + c('Pct Time') + '=""),"",IF(' + c('Pct Spent') + '*100<' + c('Pct Time') + '*100-CFG_burnTolerance,"Behind",IF(' + c('Pct Spent') + '*100>' + c('Pct Time') + '*100+CFG_burnTolerance,"Ahead","On pace")))',
+      '=IF(OR(' + c('Active') + '<>"Yes",' + c('Pct Spent') + '="",' + c('Pct Time') + '=""),"",IF(ROUND((' + c('Pct Spent') + '-' + c('Pct Time') + ')*100,6)<-CFG_burnTolerance,"Behind",IF(ROUND((' + c('Pct Spent') + '-' + c('Pct Time') + ')*100,6)>CFG_burnTolerance,"Ahead","On pace")))',
       '=IF(' + c('Financial Status') + '<>"Closed","",IF(' + c('Budget') + '-' + c('Spent') + '>=CFG_underspendMinimum,' + c('Budget') + '-' + c('Spent') + ',0))',
       '=IF(' + c('Financial Status') + '<>"Closed","",IF(' + c('Spent') + '-' + c('Budget') + '>=CFG_underspendMinimum,' + c('Spent') + '-' + c('Budget') + ',0))'
     ];

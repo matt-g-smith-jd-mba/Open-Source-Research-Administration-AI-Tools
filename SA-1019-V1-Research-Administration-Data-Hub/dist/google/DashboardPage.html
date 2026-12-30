@@ -92,6 +92,25 @@ svg text { font-family: inherit; }
 .db-row .v { width: 72px; text-align: right; font-weight: 600; flex-shrink: 0; }
 .heat { display: grid; gap: 4px; font-size: 12px; min-width: 520px; }
 .heat .c { height: 32px; border-radius: 4px; display: flex; align-items: center; justify-content: center; }
+/* Timeline: the page scrolls and the fiscal years stay at the top; on a narrow screen the chart scrolls in its own box. */
+.g-in { min-width: 820px; font-size: 12px; }
+.g-head, .g-row { display: flex; }
+.g-head { position: sticky; top: 0; z-index: 3; height: 42px; background: #fff; border-bottom: 2px solid var(--line2); }
+.g-name { width: 300px; flex-shrink: 0; padding-right: 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.g-head .g-name { font-weight: 600; color: var(--muted); padding-top: 4px; font-size: 13px; }
+.g-plot { position: relative; flex: 1; }
+.g-fy { position: absolute; top: 0; bottom: 0; padding: 4px 0 0 6px; border-left: 1px solid #b9b4cf; font-size: 13px; font-weight: 600; color: var(--muted); overflow: hidden; }
+.g-fy.cur { background: #f1eff8; color: var(--ink); }
+.g-today { position: absolute; bottom: 1px; transform: translateX(-50%); color: #882255; font-size: 12px; font-weight: 600; background: #fff; border-radius: 4px; padding: 0 3px; line-height: 1.3; }
+.g-body { position: relative; }
+.g-lines { position: absolute; top: 0; bottom: 0; left: 300px; right: 0; }
+.g-col { position: absolute; top: 0; bottom: 0; border-left: 1px solid #b9b4cf; }
+.g-col.cur { background: #f8f7fc; }
+.g-now { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: #882255; }
+.g-row { position: relative; align-items: center; height: 30px; border-bottom: 1px solid #f1f0f6; }
+.g-row .g-plot { height: 100%; }
+.g-bar { position: absolute; top: 8px; height: 14px; min-width: 3px; border-radius: 4px; background: var(--cur); }
+@media (max-width: 940px) { .gantt { overflow: auto; max-height: 75vh; } }
 .scroll { overflow-x: auto; }
 table.t { border-collapse: separate; border-spacing: 0; width: 100%; font-size: 13px; }
 table.t th, table.t td { text-align: left; padding: 8px 10px; border-bottom: 1px solid #ecebf2; vertical-align: top; }
@@ -538,7 +557,7 @@ dl.gloss dt { font-weight: 600; margin-top: 10px; } dl.gloss dd { margin: 2px 0 
       var r = blk(data, 'tiles').rows, n = 0, a = 0;
       r.forEach(function (x) { if (x[1] === 'sub_decided') n = yv(x).reduce(function (s, v) { return s + v; }, 0); if (x[1] === 'sub_awarded') a = yv(x).reduce(function (s, v) { return s + v; }, 0); });
       return count(curOf(data, 'tiles', 'sub_count')) + ' proposals requesting <strong>' + money(curOf(data, 'tiles', 'sub_amount')) + '</strong> in ' + esc(per) + ', ' +
-        ch(curOf(data, 'tiles', 'sub_count'), prevOf(data, 'tiles', 'sub_count')) + ' on last year. Over five years, ' + (n ? pct(a / n, 0) : '—') + ' of decided proposals were won.';
+        ch(curOf(data, 'tiles', 'sub_count'), prevOf(data, 'tiles', 'sub_count')) + ' on last year. Over ' + (boot.yearsShown === 5 ? 'five' : boot.yearsShown) + ' years, ' + (n ? pct(a / n, 0) : '—') + ' of decided proposals were won.';
     }
     if (page === 'Awards') {
       return '<strong>' + money(curOf(data, 'tiles', 'awd_amount')) + ' across ' + count(curOf(data, 'tiles', 'awd_count')) + ' award increments</strong> in ' + esc(per) + ' (' +
@@ -582,7 +601,10 @@ dl.gloss dt { font-weight: 600; margin-top: 10px; } dl.gloss dd { margin: 2px 0 
       if (id === 'sub_success') {
         var r = blk(data, ch.block).rows, n = 0, a = 0;
         r.forEach(function (x) { if (x[1] === 'sub_decided') n = yv(x).reduce(function (s, v) { return s + v; }, 0); if (x[1] === 'sub_awarded') a = yv(x).reduce(function (s, v) { return s + v; }, 0); });
-        cur = n ? a / n : null; cmp = 'Submitted FY' + (boot.fy - boot.yearsShown + 1) + '–FY' + boot.fy + ', won ÷ decided';
+        // All the years shown together; part of a year means the same months of each.
+        var pd = boot.periods[state.period || 'ytd'] || {}, part = pd.from && pd.to && pd.to - pd.from < 11;
+        cur = n ? a / n : null;
+        cmp = count(a) + ' won of ' + count(n) + ' decided, ' + (part ? 'same months of ' : '') + 'FY' + (boot.fy - boot.yearsShown + 1) + '–FY' + boot.fy + '. Proposals awaiting a decision are not included.';
       }
       html += '<div class="tile"><div class="lab">' + esc(label) + ' <button type="button" class="info" aria-label="Definition of ' + esc(label) + '" data-tip="' + esc(m.description) + '">i</button></div>' +
         '<div class="val">' + fmt(cur, m.format) + '</div><div class="cmp">' + cmp + '</div></div>';
@@ -845,29 +867,32 @@ dl.gloss dt { font-weight: 600; margin-top: 10px; } dl.gloss dd { margin: 2px 0 
     return extra + t + '</tbody></table></div>';
   };
 
-  /** Active awards as bars on a time axis, with a line for today. */
+  /** Active awards as bars across fiscal years. The years stay in view, and a line divides each one, all the way down. */
   RENDER.gantt = function (ch, data) {
     var b = blk(data, ch.block), h = b.header, c = function (n) { return h.indexOf(n); };
     var rows = b.rows.filter(function (r) { return r[1] !== '' && r[1] != null && r[c('First Start')] && r[c('Latest End')]; });
     var e = emptyIf(!rows.length, 'No active awards for these filters.'); if (e) return e;
-    var d = function (s) { return new Date(isoDate(s) + 'T00:00:00').getTime(); };
-    var t0 = Math.min.apply(null, rows.map(function (r) { return d(r[c('First Start')]); })), t1 = Math.max.apply(null, rows.map(function (r) { return d(r[c('Latest End')]); }));
-    var y0 = new Date(new Date(t0).getFullYear(), 0, 1).getTime(), y1 = new Date(new Date(t1).getFullYear() + 1, 0, 1).getTime();
-    var span = y1 - y0, today = Date.now();
-    var colleges = {}; boot.filters.colleges.forEach(function (x, i) { colleges[x.code] = CAT[i % CAT.length]; });
-    var yrs = []; for (var y = new Date(y0).getFullYear(); y < new Date(y1).getFullYear(); y++) yrs.push(y);
-    var pctX = function (t) { return ((t - y0) / span * 100).toFixed(3) + '%'; };
-    var out = '<div class="scroll"><div style="min-width:820px"><div style="display:flex;padding-left:300px;font-size:12px;color:#5b5870">' +
-      yrs.map(function (y) { return '<div style="flex:1;border-left:1px solid #ecebf2;padding-left:6px">' + y + '</div>'; }).join('') + '</div><div style="position:relative">' +
-      '<div style="position:absolute;top:0;bottom:0;left:calc(300px + (100% - 300px) * ' + ((today - y0) / span).toFixed(4) + ');width:2px;background:#882255" aria-hidden="true"></div>';
-    rows.forEach(function (r) {
-      var s = d(r[c('First Start')]), en = d(r[c('Latest End')]);
-      var lab = r[1] + ' / ' + (r[c('Award ID')] || '') + ' · ' + (r[c('Title')] || '') + ' · ' + (r[c('PI')] || '') + ' · ' + (r[c('Sponsor')] || '');
-      out += '<div style="display:flex;align-items:center;height:30px;border-top:1px solid #f1f0f6"><div style="width:300px;flex-shrink:0;font-size:12px;padding-right:10px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="' + esc(lab) + '">' + esc(lab) + '</div>' +
-        '<div style="position:relative;flex:1;height:100%"><div data-tip="' + esc(lab + ' · ' + usDate(r[c('First Start')]) + ' to ' + usDate(r[c('Latest End')]) + ' · ' + pct(r[c('Pct Spent')], 0) + ' spent') + '" style="position:absolute;top:8px;height:14px;border-radius:4px;left:' + pctX(s) + ';width:' + ((en - s) / span * 100).toFixed(3) + '%;background:' + (colleges[r[c('College Code')]] || '#999999') + '"></div></div></div>';
+    var day = function (v) { return new Date(isoDate(v) + 'T00:00:00'); }, m0 = boot.fyStartMonth || 7;
+    var fyOf = function (d) { return d.getFullYear() + (m0 > 1 && d.getMonth() + 1 >= m0 ? 1 : 0); };
+    var fyStart = function (y) { return new Date(m0 > 1 ? y - 1 : y, m0 - 1, 1).getTime(); };
+    var starts = rows.map(function (r) { return day(r[c('First Start')]).getTime(); }), ends = rows.map(function (r) { return day(r[c('Latest End')]).getTime(); });
+    var today = Date.now(), y0 = fyOf(new Date(Math.min.apply(null, starts))), y1 = fyOf(new Date(Math.max.apply(null, ends.concat([today])))), now = fyOf(new Date(today));
+    var x0 = fyStart(y0), span = fyStart(y1 + 1) - x0, at = function (t) { return ((t - x0) / span * 100).toFixed(3) + '%'; };
+    var heads = '', lines = '';
+    for (var y = y0; y <= y1; y++) {
+      var cur = y === now, pos = 'left:' + at(fyStart(y)) + ';width:' + ((fyStart(y + 1) - fyStart(y)) / span * 100).toFixed(3) + '%';
+      heads += '<div class="g-fy' + (cur ? ' cur' : '') + '" style="' + pos + '">' + (y1 - y0 > 11 ? 'FY' + String(y).slice(2) : 'FY' + y) + '</div>';
+      lines += '<div class="g-col' + (cur ? ' cur' : '') + '" style="' + pos + '"></div>';
+    }
+    var out = '<div class="gantt"><div class="g-in"><div class="g-head"><div class="g-name">Award</div><div class="g-plot">' + heads + '<span class="g-today" style="left:' + at(today) + '">Today</span></div></div>' +
+      '<div class="g-body"><div class="g-lines" aria-hidden="true">' + lines + '<div class="g-now" style="left:' + at(today) + '"></div></div>';
+    rows.forEach(function (r, i) {
+      var lab = [r[1] + (r[c('Award ID')] ? ' / ' + r[c('Award ID')] : ''), r[c('Title')], r[c('PI')], r[c('Sponsor')]].filter(function (x) { return x !== '' && x != null; }).join(' · ');
+      out += '<div class="g-row"><div class="g-name" title="' + esc(lab) + '">' + esc(lab) + '</div><div class="g-plot"><div class="g-bar" data-tip="' +
+        esc(lab + ' · ' + collegeName(r[c('College Code')]) + ' · ' + usDate(r[c('First Start')]) + ' to ' + usDate(r[c('Latest End')]) + (num(r[c('Pct Spent')]) === null ? '' : ' · ' + pct(r[c('Pct Spent')], 0) + ' spent')) +
+        '" style="left:' + at(starts[i]) + ';width:' + ((ends[i] - starts[i]) / span * 100).toFixed(3) + '%"></div></div></div>';
     });
-    out += '</div><div style="padding-left:300px;font-size:12px;color:#882255;font-weight:600;margin-top:4px">Red line = today</div></div></div>';
-    return legend(boot.filters.colleges.map(function (x, i) { return { label: x.name, color: CAT[i % CAT.length] }; })) + out;
+    return out + '</div></div></div>' + (rows.length >= 150 ? '<p class="cap">Showing the 150 awards ending soonest. Use the filters above to see others.</p>' : '');
   };
 
   /** Service levels: items waiting in each area today. */

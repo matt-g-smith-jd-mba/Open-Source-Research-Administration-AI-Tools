@@ -142,7 +142,7 @@ Engine.template = (function () {
     TABS.forEach(function (t) { if (!t.hidden) rows.push([t.name + ' — ' + t.purpose, 'p']); });
     rows.push(['Technical tabs (Data Hub › Show technical tabs): Data Quality, Award Summary, Monthly Summary, Status Tracking, Finished Times, Log and the DASH_ formula tabs. They are rebuilt automatically; do not edit them.', 'small']);
     rows.push(['', 'p']);
-    rows.push(['Guides: the setup and administration guide and the user guide are at ' + repo, 'p']);
+    rows.push(['Guides: the setup and administration guide, the user guide and the reference (every tab, number and assumption) are at ' + repo, 'p']);
     rows.push(['Version ' + Engine.VERSION + ' · MIT license · Smith-Atlas LLC · github.com/' + (settings.releaseRepo || ''), 'small']);
     return rows;
   }

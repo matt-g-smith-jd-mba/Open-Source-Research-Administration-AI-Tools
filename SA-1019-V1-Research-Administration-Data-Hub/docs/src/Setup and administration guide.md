@@ -2,7 +2,7 @@
 
 Version {{VERSION}}. For the person who installs the Data Hub and keeps it running. Allow about two hours for setup, most of it waiting for the first load. You don't need to write code: everything is done from the Data Hub menu and a few tabs.
 
-People who only use the dashboard or the assistant need the *User guide* instead.
+People who only use the dashboard or the assistant need the [**User Guide**](https://github.com/matt-g-smith-jd-mba/Open-Source-Research-Administration-AI-Tools/blob/main/SA-1019-V1-Research-Administration-Data-Hub/docs/User%20guide.md) instead.
 
 ---
 
@@ -10,7 +10,7 @@ People who only use the dashboard or the assistant need the *User guide* instead
 
 The Data Hub is a Google Sheet with code inside it. Each morning it:
 
-1. finds your newest files in a Google Drive folder: awards, submissions and status history from your proposal system; expenditures from your financial system; your list of departments; and your Statuses document, which says what counts;
+1. finds your newest files in a Google Drive folder: awards, submissions, and status history from your proposal system; expenditures from your financial system; your list of departments; and your Statuses document, which says what counts;
 2. loads them into its tabs, adds calculated columns (fiscal year, college, award key and so on) and checks them;
 3. rebuilds the formula tabs that feed the **dashboard**, a web page your colleagues open from a link;
 4. writes the **AI copy**, a values-only Google Sheet that the **Data Hub Assistant** answers questions from.
@@ -21,44 +21,44 @@ Every number on the dashboard is a formula in the workbook. Any chart can be dow
 
 You need:
 
-- **A Google Workspace account** at your institution (for example a boisestate.edu account). The dashboard is shared within your domain.
-- **Exports that land in one Drive folder.** These can be scheduled reports emailed or saved to Drive, or files you drop in by hand. A file can be CSV, Excel or a Google Sheet; a large CSV can be zipped. The Data Hub reads the newest file whose name contains a word you choose, such as "Award". Put the run date in the name, such as `Awards_06-30-2026.csv`: the latest date in the name is the newest file. Without one, the file changed last is the newest.
+- **A Google Workspace account** at your institution. The dashboard is shared within your domain.
+- **Exports that land in one Drive folder.** These can be scheduled reports emailed or saved to Drive, or files you drop in by hand. A file can be CSV, Excel, or a Google Sheet; a large CSV can be zipped. The Data Hub reads the newest file whose name contains a word you choose, such as "Award". Put the run date in the name, such as `Awards_06-30-2026.csv`: the latest date in the name is the newest file. Without one, the file changed last is the newest.
 
 | Export | From | Needed? |
 |---|---|---|
 | Awards (one row per award increment) | Proposal system (for example InfoEd) | Yes |
 | Submissions (one row per proposal submission) | Proposal system | Yes |
-| Projects (one row per project, with its award) | Financial system (for example Oracle PPM) | Optional: without it, projects are worked out from Expenditures, Awards and the ID List |
-| ID List (proposal ID, award number) | You, once | Optional: links the two systems when neither export carries the other's number |
+| Projects (one row per project, with its award) | Financial system (for example Oracle PPM) | Optional: without it, projects are worked out from Expenditures, Awards, and the ID List |
+| ID List (proposal ID, award number) | Proposal system | Recommended: links the proposal system and the financial system when neither export carries the other's number |
 | Expenditures (project × cost category × month) | Financial system | Yes |
-| Org Map (department code, name, college code, name) | You, once; update it when departments change. An indented department hierarchy also works | Yes |
+| Org Map (department code, name, college or division code, name) | You, once; update it when colleges/divisions and/or departments change. An indented department hierarchy also works | Yes |
 | Fund List (fund code and description) | Financial system | Optional: tells which projects are cost share |
-| Statuses (one spreadsheet with the tabs Statuses, Types and Workflows) | You. Start from `templates/Statuses template.xlsx` | **Yes: it decides what counts** |
+| Statuses (one spreadsheet with the tabs Statuses, Types and Workflows) | You. Start from `templates/Statuses template.xlsx`. Update as they change over time. | **Yes: it decides what counts** |
 | Status History (every status each record has had, with dates) | Proposal system | Recommended. Without it, the Data Hub starts its own from the current statuses |
 | Cost Share (same columns as Expenditures) | Financial system | Optional: cost share spending, kept apart from sponsored spending |
 
-**See an example of each file** in the `templates` folder on GitHub. Its README lists the columns each file must have and the formats the Data Hub reads. Your headers can be different: you match them on the Data Dictionary.
+**See an example of each file** in the [**Templates**](https://github.com/matt-g-smith-jd-mba/Open-Source-Research-Administration-AI-Tools/tree/main/SA-1019-V1-Research-Administration-Data-Hub/templates) folder. Its README lists the columns each file must have and the formats the Data Hub reads. Your headers can be different: you match them on the Data Dictionary.
 
 **What each export should include**
 
-- **Submissions:** every submission from July 1 (or your fiscal year's first day) five years before the current fiscal year.
-- **Awards:** every award increment, with no date limit, so each award's budget is complete.
-- **Expenditures:** for any award with spending in those years, all of its transactions, however old.
-- **Co-principal investigators (optional):** one column in Submissions and Awards, with the names separated by semicolons or line breaks. Commas don't separate names, because a name can hold one. The dashboard doesn't use it; the assistant uses it to answer questions such as "Which projects is this person on?"
-- **Status History:** every record that is in Awards or Submissions, with all of its statuses. See `templates/Status History_MM-DD-YYYY.csv` for the columns.
-- **Cost Share:** only cost share spending, and leave it out of Expenditures. Checks warns if it is in both.
+- **Submissions:** every proposal submission for the current fiscal year to date plus the preceding five full fiscal years.
+- **Awards:** every award increment for the current fiscal year to date plus the preceding five full fiscal years.
+- **Expenditures:** all expenditures for the current fiscal year to date plus the preceding five full fiscal years.
+- **Co-principal investigators (optional):** one column in Submissions and Awards, with the names separated by semicolons or line breaks. Commas don't separate names because a name can hold one. The dashboard doesn't use it, but the assistant uses it to answer questions such as "Which projects is this person on?"
+- **Status History:** every record that is in Submissions and Awards with **ALL** of its statuses. See `templates/Status History_MM-DD-YYYY.csv` for the columns.
+- **Cost Share:** only cost share spending, and leave it out of main Expenditures file. Checks warns if it is in both.
 - Send a full replacement each time. Keep no-cost extensions, corrections, credits and $0 rows; the Data Hub decides what counts. Amounts such as `$(4,220.00)` are read as credits.
 
-The dashboard still charts only the fiscal years shown. Turn off **Settings › Load earlier award history** to skip the older rows.
+**Dashboard ownership and sharing**
 
 - **A decision about who owns it.** The dashboard runs as the person who publishes it, and the morning refresh runs as the person who turns it on. Use an account that won't leave, or a shared drive that your office controls. If the owner leaves, someone else must republish the dashboard and turn the schedule back on.
 - **Your institution's data rules.** The workbook holds record-level data. Share it only with the people who maintain it. The dashboard and the AI copy are what everyone else uses.
 
 ## 3. Get your copy
 
-1. Open the template link from the GitHub page (it ends in `/copy`) and choose **Make a copy**. Put it in the Drive folder or shared drive your office controls.
-2. Give it a name, for example "Research Administration Data Hub".
-3. Open **File › Settings** and set the **time zone** to your own (for Boise, Mountain Time). Dates and the morning refresh use it.
+1. Open the [**Data Hub link**](https://docs.google.com/spreadsheets/d/1fcQ1U1FTSqX-vVAnOsFuE8KzQepqOtb730hjog9PJfo/copy) and choose **Make a copy**. Put it in the Drive folder or shared drive your office controls.
+2. Give it a name, for example "Research Administration Data Hub."
+3. Open **File › Settings** and set the **time zone** to your own (for example Boise, Mountain Time). Dates and the morning refresh use it.
 4. Reload the page. A **Data Hub** menu appears to the right of Help. If it doesn't, wait a few seconds and reload again.
 
 The copy holds made-up sample data for "Example University", so every page works before you load anything. Your first real load replaces it.
@@ -91,7 +91,7 @@ The preview shows the header and chart colors as you type.
 
 ### Step 2: Fiscal year
 
-- **Starts in:** July, October or January. Fiscal years are named by the year they end in (July 2026 – June 2027 is FY2027).
+- **Starts in:** July, October, or January. Fiscal years are named by the year they end in (July 2026 – June 2027 is FY2027).
 - **First fiscal year to load.** *Auto* keeps one year before the years shown and moves on by itself each fiscal year. Or type a year. Earlier submissions are skipped; earlier awards and expenditures are kept for budgets and balances, but not charted by year.
 - **Fiscal years shown:** how many years the charts compare (default 5).
 - **As-of date:** leave it as *Today*. To check the Data Hub against an older report, type that report's date, such as 2026-06-30. Active awards, ending soon, pace and service levels then use that day. Change it back afterwards.
@@ -124,7 +124,7 @@ Before this step, fill in your Statuses document (section 5) and put it in the e
 
 ### Step 5: Org Map
 
-The Org Map lists every department code and name with its college code and name. Pages roll up by college through it. Load it like the other exports (a file whose name contains "Org Map", with the columns Department Code, Department Name, College Code, College Name), or type it straight into the Org Map tab. After the first load, the Data Quality tab lists any department in your exports that is missing from the Org Map. When a department moves college, change it here; history follows the department's college *today*.
+The Org Map lists every department code and name with its college code and name. Pages roll up by college through it. Load it like the other exports (a file whose name contains "**Org Map**", with the columns Department Code, Department Name, College Code, College Name), or type it straight into the Org Map tab. After the first load, the Data Quality tab lists any department in your exports that is missing from the Org Map. When a department moves college, change it here; history follows the department's college *today*.
 
 **No departments in your exports?** List each college as its own department on the Org Map, and put the college in the export's department column. Every record needs a department or college code or name that is on the Org Map; Checks counts the ones that aren't.
 
@@ -160,7 +160,7 @@ The dashboard is published from the workbook's code. Do this once:
 4. **Deploy**, allow the permissions, and **copy the Web app URL**.
 5. Back in the panel (or on Settings), paste it into **Dashboard link**.
 
-Share that link with colleagues. Updates installed with Data Hub › Install update republish it at the same address.
+Share that link with colleagues. Updates installed with **Data Hub › Install** update republish it at the same address.
 
 ## 5. The Statuses document
 
@@ -174,7 +174,7 @@ This document is the only place that decides what counts, what an open or closed
 
 **How it is applied**
 
-- A submission counts when both its status and its type count. An award increment counts when its type counts.
+- A proposal submission counts when both its status and its type count. An award increment counts when its type counts.
 - **Success rate = won ÷ (won + not won).** Undecided proposals are left out until there is a decision, and so are statuses marked *Leave out*, such as Withdrawn.
 - **Pre-proposals** marked *Separately* have their own count, so a pre-proposal and its full proposal are never two proposals.
 - A status or type that is not in the document is **not counted**. Checks says how many rows that affects, and Data Quality lists them.
@@ -196,8 +196,8 @@ A record's status is always the latest entry in Status History, up to the as-of 
 | Column | Needed? | Notes |
 |---|---|---|
 | Proposal ID | Yes | The same ID as in Awards and Submissions |
-| Action Number | If you have it | The increment, amendment or modification the status belongs to |
-| Action Type | If you have it | Supplement, continuation, no-cost extension and so on |
+| Action Number | If you have it | The increment, amendment, or modification the status belongs to |
+| Action Type | If you have it | Supplement, continuation, no-cost extension, and so on |
 | Status | Yes | Spelled as in the Statuses document |
 | Sub-status | If you have them | |
 | Status Date | Yes | With the time, if your system has it |
@@ -213,7 +213,7 @@ The pages always show live numbers, so a correction in a source system changes p
 
 1. **Checks tab.** Every check should say PASS. REVIEW means something to look at (for example expenditures on projects with no award); FAIL means something is wrong (for example a required column was empty).
 2. **Data Quality** (Data Hub › Show technical tabs) lists the rows behind each REVIEW, to correct in the source systems.
-3. **Compare three numbers** with reports you trust, for example this year's award dollars, last year's expenditures and the number of submissions last year. Use **Download** on the dashboard chart to see exactly which rows were counted.
+3. **Compare three numbers** with reports you trust, for example this year's award dollars, last year's expenditures, and the number of submissions last year. Use **Download** on the dashboard chart to see exactly which rows were counted.
 4. **Data Hub › Run test build (timing)** times every page against your data. Pages should take under 30 seconds the first time and are instant after that.
 
 ## 7. Set up the Data Hub Assistant
@@ -222,12 +222,14 @@ The assistant answers questions in plain English from the AI copy, and attaches 
 
 1. **The AI copy.** It is written after each load, next to the workbook, as "*Workbook name* (AI copy)". Its link is on **Settings › AI copy file**. To write it now: **Data Hub › Write the AI copy now**.
 2. **Choose what the assistant can see.** On the Data Dictionary, set **Assistant sees** to **No** for any field to keep out, for example PI or Co-PIs. The next AI copy leaves it blank.
-3. **In Claude:** open **Plugins**, choose **Add › Upload plugin**, and upload `data-hub-assistant.zip` from the release. On Team and Enterprise plans an owner may need to allow plugins and skills.
-4. **Connect Google Drive** in Claude, with an account that can open the AI copy.
-5. **Make a project** named "Data Hub Assistant" with these instructions:
-   > Answer questions about research administration numbers with the Data Hub Assistant skill. The data is the Google Sheet "*Workbook name* (AI copy)" in Google Drive. Every number comes from the skill's scripts, with its verification workbook attached.
-6. **Share the AI copy**, view only, with the people who will use the assistant. Share the AI copy, not the workbook.
-7. Paste the project's link into **Settings › Assistant link** and run **Data Hub › Refresh summaries and checks**. An **Ask the Data Hub Assistant** button appears on the dashboard.
+3. **Upload the skill/plugin.**: Upload `data-hub-assistant.zip` from the release to your "skills" or "plugins" area. Your AI system may require the `data-hub-assistant` skill to be saved as either a .zip or a .skill file before you can upload it.
+4. **Connect Google Drive.** Use a Google account that can open the AI copy.
+5. **Make a project** named "**Data Hub Assistant**" with these instructions:
+   > Answer questions about research administration numbers with the Data Hub Assistant skill. The data is the Google Sheet "*WORKBOOK NAME* (AI copy)" in Google Drive or in your Knowledge. Every number comes from the skill's scripts, with its verification workbook attached.
+6. **Turn on assistant tools.** In some AI systems (e.g., Amazon Bedrock-based tools), you may need to turn on tools that allow the assistant to run code, analyze spreadsheets, and create artifacts (e.g., Excel, Word), etc.
+7. **Add conversation starters.** If your AI solution permits it, add conversation starters to help users know what types of questions they can ask.
+8. **Share the AI copy.** View only, with the people who will use the assistant. Share the AI copy, not the Data Hub Google Sheet workbook.
+9. Paste the project's link into **Settings › Assistant link** of the Data Hub Google Sheet workbook and run **Data Hub › Refresh summaries and checks**. An **Ask the Data Hub Assistant** button appears on the dashboard.
 
 ## 8. Running it day to day
 
@@ -237,7 +239,7 @@ The assistant answers questions in plain English from the AI copy, and attaches 
 | A check says FAIL | Read its message on Checks and the latest entry on the **Log** tab. The previous data is still in place. |
 | An export's column was renamed | Add the new header to **Your column name** on the Data Dictionary, then **Data Hub › Reload one export…**. |
 | You fixed a file and want it in now | **Data Hub › Reload one export…** |
-| A status, type or target changed | Edit your **Statuses document**. The next load picks it up; the Log lists what changed. |
+| A status, type, or target changed | Edit your **Statuses document**. The next load picks it up; the Log lists what changed. |
 | A fiscal year is final | **Data Hub › Save year-end snapshot…** |
 | Departments changed | Edit the **Org Map** (or replace its export) and reload it. |
 | The dashboard looks out of date | **Data Hub › Refresh summaries and checks**. |
@@ -247,27 +249,29 @@ What the dashboard shows while a load runs: pages already worked out stay availa
 
 ## 9. Changing what it shows
 
-You can change titles, definitions and charts on three tabs, with no code. Changes show on the dashboard after the next refresh (**Data Hub › Refresh summaries and checks**).
+**Changing a rule or threshold,** such as the spending pace tolerance (15 percentage points) or the smallest balance to report ($100)? Edit its **Value** on the **Settings** tab, then choose **Data Hub › Refresh summaries and checks**. The [reference](Data%20Hub%20reference.md#2-assumptions-and-where-to-change-them) lists every assumption with its default and where to change it.
+
+You can change titles, definitions, and charts on three tabs with no code. Changes show on the dashboard after the next refresh (**Data Hub › Refresh summaries and checks**).
 
 ### 9.1 Charts tab: titles, captions, order, on or off
 
-Each row is a chart. Edit **Title**, **Caption** or **Order**, or set **On** to No to hide it. Don't change the **Chart ID** of a built-in chart; that's how the Data Hub recognizes it.
+Each row is a chart. Edit **Title**, **Caption** or **Order**, or set **On** to **No** to hide it. Don't change the **Chart ID** of a built-in chart; that's how the Data Hub recognizes it.
 
 ### 9.2 Measures tab: how each number is worked out
 
-Each row is a measure: a count, sum, median or ratio of one dataset, with filters.
+Each row is a measure: a count, sum, median, or ratio of one dataset, with filters.
 
 | Column | Meaning |
 |---|---|
 | Measure ID | The name charts use. Keep it for built-in measures. |
-| Name, Description | Shown on the dashboard, in downloads and in the AI copy. |
+| Name, Description | Shown on the dashboard, in downloads, and in the AI copy. |
 | Dataset | The tab it reads: Awards, Submissions, Expenditures, Cost Share, Award Summary, Finished Times, or a dataset you added. |
-| Aggregation | Count, Sum, Average, Median or Ratio. |
+| Aggregation | Count, Sum, Average, Median, or Ratio. |
 | Value field | The column summed or counted (for a Ratio, `=` and the numerator's Measure ID). |
 | Filters | Conditions, separated by `;`, for example `Is Cost Share=No; Cost Group=Indirect`. Use `=`, `<>`, `>`, `>=`, `<`, `<=`. |
 | Second measure | For a Ratio, the denominator's Measure ID. For a Sum, a measure to add. |
 | Year field | The column that sets the fiscal year (usually Fiscal Year; blank for "today" measures). |
-| Format | count, money, percent or days. |
+| Format | count, money, percent, or days. |
 | Target, Warning, Better | Optional thresholds; Better is "higher" or "lower". |
 | On | No hides the measure everywhere. |
 
@@ -277,7 +281,7 @@ The built-in measures:
 
 ### 9.3 Data Dictionary: columns of each export
 
-One row per column of every dataset. **Your column name** is how your export spells it (several, separated by `|`). **Type** is text, number, money, date or datetime. **Calculated** columns have a **Formula template** and are filled in by the Data Hub. **Assistant sees** controls the AI copy. Below the fields are the **Notes**.
+One row per column of every dataset. **Your column name** is how your export spells it (several, separated by `|`). **Type** is text, number, money, date, or datetime. **Calculated** columns have a **Formula template** and are filled in by the Data Hub. **Assistant sees** controls the AI copy. Below the fields are the **Notes**.
 
 ### 9.4 Service levels
 
@@ -285,7 +289,7 @@ They come from the Workflows tab of your Statuses document and from Status Histo
 
 - **Waiting now:** Portfolio Health shows how many records are in each area today and for how long. An area is a dashboard status; the steps that share one are shown together.
 - **Team time and holds are kept apart.** Targets count only days when the clock is *Running*. Days *On hold* are shown separately, with who they are waiting on.
-- **How long things take:** *Median days to finish* compares initial awards, supplements, continuations and so on, by the date they finished. The time is split into days with the team and days on hold.
+- **How long things take:** *Median days to finish* compares initial awards, supplements, continuations, and so on, by the date they finished. The time is split into days with the team and days on hold.
 - The times are worked out from the whole history at every refresh. A record that the Data Hub first saw part way through a workflow gets no total for that workflow, because its start is not known.
 
 ## 10. Adding data
@@ -296,9 +300,9 @@ On the Data Dictionary, add a row: the **Dataset**, a **Standard field** name of
 
 ### 10.2 A whole new dataset
 
-For example advance spending accounts, award closeouts or accounts receivable. No code is needed.
+For example advance spending accounts, award closeouts, or accounts receivable. No code is needed.
 
-1. On the Data Dictionary, add **one row per column** of the new export, with a **new name** in the Dataset column, for example `Receivables`. Fill in **Standard field**, **Your column name** and **Type** as usual.
+1. On the Data Dictionary, add **one row per column** of the new export, with a **new name** in the Dataset column, for example `Receivables`. Fill in **Standard field**, **Your column name**, and **Type** as usual.
 2. In the **Key** column, mark the columns that play these roles. Only Date and Amount are needed for charts by fiscal year; the rest are optional.
 
 | Key | Mark the column that holds… | The Data Hub adds |
@@ -312,7 +316,7 @@ For example advance spending accounts, award closeouts or accounts receivable. N
 3. Put the export in the exports folder with the dataset's name in its file name (for example `Receivables 2026-12.csv`), or set **Settings › "Receivables file name contains"**.
 4. **Data Hub › Load all exports now.**
 
-The Data Hub then adds a **Receivables** tab, two measures (`x_receivables_count`, `x_receivables_amount`) and three charts (key figures, by fiscal year, top 10 departments). If the name matches a "Coming soon" card (**Advance Accounts**, **Closeouts**, **Receivables**), the charts take that card's place on Portfolio Health. Otherwise they appear on a new **More data** page. Retitle, reorder or hide them on the Charts tab like any other chart.
+The Data Hub then adds a **Receivables** tab, two measures (`x_receivables_count`, `x_receivables_amount`) and three charts (key figures, by fiscal year, top 10 departments). If the name matches a "Coming soon" card (**Advance Accounts**, **Closeouts**, **Receivables**), the charts take that card's place on Portfolio Health. Otherwise they appear on a new **More data** page. Retitle, reorder, or hide them on the Charts tab like any other chart.
 
 To add a calculated column (for example days outstanding), add a Data Dictionary row with a **Formula template**, using `[[Column]]` for a column on the same row, for example `=IF([[Invoice Date]]="","",CFG_today-[[Invoice Date]])`. Then use it in a measure filter, such as `Days Outstanding>90`.
 
@@ -394,6 +398,8 @@ Your data, settings and tabs are not touched. **Data Hub › Undo last update** 
 
 ### Tabs
 
+The [reference](Data%20Hub%20reference.md#4-the-tabs-one-by-one) describes every tab and column in detail.
+
 | Tab | What it holds | Edit it? |
 |---|---|---|
 | Start Here | Status, setup checklist, how-tos | No (rebuilt) |
@@ -410,4 +416,4 @@ Your data, settings and tabs are not touched. **Data Hub › Undo last update** 
 
 ---
 
-MIT license. Copyright © 2026 Smith-Atlas LLC. Source, releases and issues: github.com/matt-g-smith-jd-mba/Open-Source-Research-Administration-AI-Tools
+MIT license. Copyright © 2026 Smith-Atlas LLC. Source, releases, and issues: github.com/matt-g-smith-jd-mba/Open-Source-Research-Administration-AI-Tools

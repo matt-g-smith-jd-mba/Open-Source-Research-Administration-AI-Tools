@@ -237,7 +237,7 @@ Engine.settings = (function () {
     { id: 'asOf', name: 'As-of date', type: 'asof', def: 'Today', group: 'Fiscal year',
       help: 'Today, or a fixed date such as 2026-06-30 to check the Data Hub against a report from that day. Active awards, ending soon, pace and service levels use it.' },
     { id: 'loadHistory', name: 'Load earlier award history', type: 'yesno', def: 'Yes', group: 'Fiscal year',
-      help: 'Yes = awards and expenditures from before the first fiscal year are loaded too, so each award\'s budget, spending, sponsor and PI are complete. They are never charted by year.' },
+      help: 'Yes = awards and expenditures from before the first fiscal year are loaded too, so each award\'s budget, spending, sponsor, and PI are as complete as possible. They are never charted by year.' },
 
     { id: 'researchProgramTypes', name: 'Research program types', type: 'list', def: 'Research-Basic, Research-Applied, Research-Development', group: 'Counting rules',
       help: 'Program types grouped as Research (the HERD Survey grouping). Separate with commas.' },
@@ -246,7 +246,7 @@ Engine.settings = (function () {
     { id: 'costShareText', name: 'Cost share fund text', type: 'text', def: 'Cost Share', group: 'Counting rules',
       help: 'When projects have no Cost Share column, a fund whose description contains this text is cost share.' },
     { id: 'closedProjectStatuses', name: 'Closed project statuses', type: 'list', def: 'Closed', group: 'Counting rules',
-      help: 'Used with a Projects export: project statuses that mean closed after the final invoice. An award is closed when all its non-cost-share projects are.' },
+      help: 'Used with a Projects export: project statuses that mean closed after the final invoice. An award is closed when all its projects are; cost share projects are not considered.' },
     { id: 'cancelledProjectStatuses', name: 'Canceled project statuses', aliases: ['Cancelled project statuses'], type: 'list', def: 'Cancelled, Canceled', group: 'Counting rules',
       help: 'Canceled projects are ignored when deciding whether an award is closed.' },
     { id: 'idParts', name: 'Parts in a base number', type: 'number', def: 1, group: 'Counting rules', options: [1, 2, 3, 0],
@@ -257,11 +257,11 @@ Engine.settings = (function () {
       help: 'Yes when your two systems use the same number for the same award. Used after the ID List, to link spending to awards when there is no Projects export.' },
 
     { id: 'endingSoonDays', name: 'Ending soon windows (days)', type: 'list', def: '30, 60, 90', group: 'Portfolio health',
-      help: 'Windows for the awards-ending-soon tiles and table.' },
+      help: 'The windows you can choose on the Awards ending soon table. The three tiles are fixed at 30, 60 and 90 days; to change one, edit its Filters on the Measures tab.' },
     { id: 'burnTolerance', name: 'Spending pace tolerance (points)', type: 'number', def: 15, group: 'Portfolio health',
-      help: 'An award is on pace when its % spent is within this many points of its % of time elapsed.' },
+      help: 'An active award is on pace when its % of budget spent is within this many percentage points of its % of time elapsed. Above that it is Ahead of time; below it, Behind on spending. Example with 15: at 40% of the time, on pace is 25% to 55% spent.' },
     { id: 'underspendMinimum', name: 'Ignore balances under ($)', type: 'number', def: 100, group: 'Portfolio health',
-      help: 'Unspent or overspent amounts smaller than this are ignored.' },
+      help: 'On closed awards, an unspent or overspent amount smaller than this counts as zero.' },
 
     { id: 'businessDays', name: 'Count business days', type: 'yesno', def: 'No', group: 'Service levels',
       help: 'No = calendar days (default). Yes = weekdays only, skipping the holiday list. Applies to every service level.' },
@@ -675,7 +675,7 @@ Engine.model = (function () {
       f('Sub-status', 'text', { d: 'Current sub-status. From Status History.' }),
       FILL('Status Rule', 'The Statuses row that applies to the current status.'),
       FILL('Type Rule', 'The Types row in effect on the award date.'),
-      f('Proposal Key', 'text', { formula: PKEY('Proposal ID'), d: 'Proposal ID used for matching (base number when "Join on base numbers" is Yes, unless the ID has its own line on the ID List).' }),
+      f('Proposal Key', 'text', { formula: PKEY('Proposal ID'), d: 'The number used to match records: the base number of the Proposal ID (see "Parts in a base number" on Settings), or the full ID when it has its own line on the ID List.' }),
       f('Fiscal Year', 'number', { formula: FY('Award Date'), d: 'Fiscal year of the award date, named by the year it ends.' }),
       f('Fiscal Month', 'number', { formula: FM('Award Date'), d: '1 = first month of the fiscal year.' }),
       f('Department Code', 'text', { formula: DEPT, d: 'Department code found in the Org Map. NOT FOUND is listed on Data Quality.' }),
@@ -731,14 +731,14 @@ Engine.model = (function () {
         d: 'Days from submission to the first award date of the same proposal.' })
     ],
     expenditures: [
-      f('Project Number', 'text', { req: true, joins: 'Projects' }),
+      f('Project Number', 'text', { req: true, joins: 'Projects', d: 'The financial system\'s project number.' }),
       f('Award ID', 'text', { d: 'Financial-system award number.', joins: 'Projects' }),
       f('Department', 'text', { d: 'Organization charged, as exported.', joins: 'Org Map' }),
-      f('Fund Code', 'text', { joins: 'Fund List' }),
+      f('Fund Code', 'text', { joins: 'Fund List', d: 'The fund charged.' }),
       f('Cost Category', 'text', { req: true, d: 'Expenditure category (salaries, supplies, F&A and so on).' }),
       f('Period', 'date', { req: true, d: 'Accounting month. Sets the fiscal year.' }),
       f('Amount', 'number', { req: true, d: 'Amount spent (credits are negative).' }),
-      f('Project Key', 'text', { formula: KEY('Project Number') }),
+      f('Project Key', 'text', { formula: KEY('Project Number'), d: 'The project number as text, used for matching.' }),
       f('Proposal Key', 'text', { formula: '=IFERROR(INDEX({{Projects|Proposal Key}},MATCH([[Project Key]],{{Projects|Project Key}},0)),' + NF + ')',
         d: 'The award (proposal) this spending belongs to, through Projects.' }),
       f('Fiscal Year', 'number', { formula: FY('Period') }),
@@ -756,24 +756,24 @@ Engine.model = (function () {
         d: 'Cost share spending is left out of the expenditure pages and shown separately.' })
     ],
     projects: [
-      f('Project Number', 'text', { req: true, key: 'Project' }),
+      f('Project Number', 'text', { req: true, key: 'Project', d: 'The financial system\'s project number.' }),
       f('Award ID', 'text', { req: true, d: 'Financial-system award number. One award can have many projects.' }),
       f('Proposal ID', 'text', { d: 'Proposal ID of the award in the proposal system. Needed to link spending to awards unless Awards carries Award ID.' }),
       f('Title', 'text', {}),
       f('Project Status', 'text', { req: true, d: 'Open, Closed (after the final invoice), Canceled and so on.' }),
       f('Department', 'text', {}),
-      f('Fund Code', 'text', { joins: 'Fund List' }),
+      f('Fund Code', 'text', { joins: 'Fund List', d: 'The fund charged.' }),
       f('Cost Share', 'text', { d: 'Optional Yes/No column. When it is not mapped, the Fund List decides.' }),
       f('PI', 'text', {}),
       f('Start Date', 'date', {}),
       f('End Date', 'date', {}),
-      f('Close Date', 'date', {}),
-      f('Project Key', 'text', { formula: KEY('Project Number') }),
+      f('Close Date', 'date', { d: 'Date the project was closed in the financial system.' }),
+      f('Project Key', 'text', { formula: KEY('Project Number'), d: 'The project number as text, used for matching.' }),
       f('Proposal Key', 'text', { formula: '=IF([[Proposal ID]]<>"",' + PKEY('Proposal ID').slice(1) + ',IFERROR(INDEX({{Awards|Proposal Key}},MATCH([[Award ID]],{{Awards|Award ID}},0)),' + NF + '))',
         d: 'The award this project belongs to.' }),
       f('Is Cost Share', 'text', { formula: '=IF([[Cost Share]]<>"",IF(OR([[Cost Share]]="Yes",[[Cost Share]]="Y",[[Cost Share]]=TRUE),"Yes","No"),' +
         'IF([[Fund Code]]="","No",IFERROR(INDEX({{Fund List|Is Cost Share}},MATCH([[Fund Code]]&"",{{Fund List|Fund Code}},0)),"No")))' }),
-      f('Is Closed', 'text', { formula: '=IF(ISNUMBER(MATCH([[Project Status]],<<closedProjectStatuses>>,0)),"Yes",IF(ISNUMBER(MATCH([[Project Status]],<<cancelledProjectStatuses>>,0)),"Canceled","No"))' })
+      f('Is Closed', 'text', { formula: '=IF(ISNUMBER(MATCH([[Project Status]],<<closedProjectStatuses>>,0)),"Yes",IF(ISNUMBER(MATCH([[Project Status]],<<cancelledProjectStatuses>>,0)),"Canceled","No"))', d: 'Yes, No or Canceled, from the project statuses listed on Settings.' })
     ],
     idlist: [
       f('Proposal ID', 'text', { req: true, joins: 'Awards, Submissions' }),
@@ -783,44 +783,44 @@ Engine.model = (function () {
       f('System status', 'text', { req: true, key: 'Status', d: 'Exactly as your system exports it.' }),
       f('System sub-status', 'text', { d: 'Blank on the row for the status itself.' }),
       f('Dashboard status', 'text', { d: 'The name the dashboard shows. Blank = the system status.' }),
-      f('Dashboard sub-status', 'text', {}),
-      f('Meaning', 'text', {}),
-      f('Stage', 'text', {}),
+      f('Dashboard sub-status', 'text', { d: 'The name the dashboard shows for the sub-status. Blank = the system sub-status.' }),
+      f('Meaning', 'text', { d: 'What the status means, for the people who read the document.' }),
+      f('Stage', 'text', { d: 'Where the status falls in the life of a record. For readers; not used in counting.' }),
       f('Counts as submitted', 'text', { req: true, d: 'Yes or No.' }),
       f('Award state', 'text', { req: true, d: 'None, Pending, Open or Closed.' }),
       f('Outcome', 'text', { req: true, d: 'Undecided, Won, Not won or Leave out.' }),
-      f('In use', 'text', {}),
+      f('In use', 'text', { d: 'Whether the status is still used in your system. For readers; not used in counting.' }),
       f('Effective from', 'date', { d: 'Blank = always. Records dated before this keep the earlier row.' }),
       f('Effective to', 'date', { d: 'Blank = still in effect.' }),
-      f('Notes', 'text', {}),
+      f('Notes', 'text', { d: 'Anything worth remembering.' }),
       FILL('Rule', 'The name records use to point at this row.')
     ],
     types: [
       f('Record', 'text', { req: true, d: 'Submission or Award.' }),
       f('System type', 'text', { req: true, key: 'Type', d: 'Exactly as exported. "(blank)" = no type.' }),
-      f('Category', 'text', { req: true }),
+      f('Category', 'text', { req: true, d: 'What kind of type it is: Original, Resubmission, Renewal, Supplement, Continuation, Pre-proposal, No-cost extension, Correction or Other.' }),
       f('Counts', 'text', { req: true, d: 'Yes, No or Separately (pre-proposals).' }),
-      f('Include dollars', 'text', { req: true }),
-      f('Include in days to award', 'text', {}),
-      f('Effective from', 'date', {}),
-      f('Effective to', 'date', {}),
-      f('Notes', 'text', {}),
+      f('Include dollars', 'text', { req: true, d: 'Yes = the amount is part of the dollar totals.' }),
+      f('Include in days to award', 'text', { d: 'Yes = the type is part of the median days to award.' }),
+      f('Effective from', 'date', { d: 'Blank = always. The first day the row applies.' }),
+      f('Effective to', 'date', { d: 'Blank = still in effect. The last day the row applies.' }),
+      f('Notes', 'text', { d: 'Anything worth remembering.' }),
       FILL('Rule', 'The name records use to point at this row.')
     ],
     wfsteps: [
-      f('Workflow', 'text', { req: true }),
-      f('Step', 'text', {}),
-      f('System status', 'text', { req: true }),
-      f('System sub-status', 'text', {}),
-      f('Team', 'text', {}),
+      f('Workflow', 'text', { req: true, d: 'The name of the workflow, for example Award setup.' }),
+      f('Step', 'text', { d: 'The step\'s number or name.' }),
+      f('System status', 'text', { req: true, d: 'The status that puts a record in this step.' }),
+      f('System sub-status', 'text', { d: 'The sub-status, when the step has its own.' }),
+      f('Team', 'text', { d: 'The team that has the record at this step.' }),
       f('Clock', 'text', { req: true, d: 'Running, On hold or Stopped.' }),
-      f('Waiting on', 'text', {}),
-      f('Target days', 'number', {}),
-      f('Next steps', 'text', {}),
-      f('Ends the workflow', 'text', { req: true }),
-      f('Effective from', 'date', {}),
-      f('Effective to', 'date', {}),
-      f('Notes', 'text', {})
+      f('Waiting on', 'text', { d: 'Who the record is waiting on while the clock is on hold.' }),
+      f('Target days', 'number', { d: 'How many days the step should take. Blank = timed with no target.' }),
+      f('Next steps', 'text', { d: 'The steps that can follow. For readers.' }),
+      f('Ends the workflow', 'text', { req: true, d: 'Yes = the workflow is finished when a record reaches this status.' }),
+      f('Effective from', 'date', { d: 'Blank = always. The first day the row applies.' }),
+      f('Effective to', 'date', { d: 'Blank = still in effect. The last day the row applies.' }),
+      f('Notes', 'text', { d: 'Anything worth remembering.' })
     ],
     history: [
       f('Proposal ID', 'text', { req: true, key: 'Record', joins: 'Awards, Submissions' }),
@@ -834,16 +834,26 @@ Engine.model = (function () {
     ],
     orgmap: [
       f('Department Code', 'text', { req: true, key: 'Department' }),
-      f('Department Name', 'text', { req: true }),
-      f('College Code', 'text', { req: true }),
-      f('College Name', 'text', { req: true })
+      f('Department Name', 'text', { req: true, d: 'The department\'s name.' }),
+      f('College Code', 'text', { req: true, d: 'The college or division the department belongs to today.' }),
+      f('College Name', 'text', { req: true, d: 'The college or division\'s name.' })
     ],
     funds: [
-      f('Fund Code', 'text', { req: true, key: 'Fund' }),
-      f('Fund Description', 'text', { req: true }),
+      f('Fund Code', 'text', { req: true, key: 'Fund', d: 'The fund\'s code, as in Projects or Expenditures.' }),
+      f('Fund Description', 'text', { req: true, d: 'The fund\'s name. It is cost share when it contains the "Cost share fund text" on Settings.' }),
       f('Is Cost Share', 'text', { formula: '=IF(ISNUMBER(SEARCH(<<costShareText>>,[[Fund Description]])),"Yes","No")' })
     ]
   };
+
+  // A column described on one tab keeps that description on the others.
+  var SAID = {};
+  Object.keys(FIELDS).forEach(function (id) { FIELDS[id].forEach(function (x) { if (x.description && !SAID[x.name]) SAID[x.name] = x.description; }); });
+  var OWN = { 'submissions|Start Date': 'Start of the period requested.', 'submissions|End Date': 'End of the period requested.', 'submissions|PI': 'Principal investigator on the proposal. It keeps the name on the proposal record.',
+    'submissions|Fiscal Year': 'Fiscal year of the submission date, named by the year it ends.', 'expenditures|Fiscal Year': 'Fiscal year of the accounting month, named by the year it ends.', 'submissions|Sponsor': 'Direct sponsor the proposal went to.',
+    'projects|Department': 'Department that owns the project, as exported.', 'projects|PI': 'Principal investigator on the project.', 'projects|Start Date': 'Start of the project.', 'projects|End Date': 'End of the project.', 'projects|Is Cost Share': 'Yes for cost share projects, from the Cost Share column or else the Fund List.',
+    'submissions|Proposal ID': 'The proposal record number.', 'idlist|Proposal ID': 'The proposal system\'s number.', 'idlist|Award ID': 'The financial system\'s award number for the same award.', 'history|Proposal ID': 'The same ID as in Awards and Submissions.',
+    'history|Status': 'The status the record entered.', 'history|Sub-status': 'The sub-status, if there is one.', 'orgmap|Department Code': 'The department\'s code.', 'funds|Is Cost Share': 'Yes when the description contains the "Cost share fund text" on Settings.' };
+  Object.keys(FIELDS).forEach(function (id) { FIELDS[id].forEach(function (x) { if (!x.description) x.description = OWN[id + '|' + x.name] || SAID[x.name] || ''; }); });
 
   // Cost Share has the same columns as Expenditures; every row is cost share.
   FIELDS.costshare = FIELDS.expenditures.filter(function (x) { return x.name !== 'Is Cost Share'; });
@@ -2048,7 +2058,7 @@ Engine.summaries = (function () {
       '=IF(OR(' + c('First Start') + '="",' + c('Latest End') + '="",' + c('Latest End') + '<=' + c('First Start') + '),"",MAX(0,MIN(1,(CFG_today-' + c('First Start') + ')/(' + c('Latest End') + '-' + c('First Start') + '))))',
       '=IF(' + c('Latest End') + '="","No",IF(' + c('Latest End') + '>=CFG_today,"Yes","No"))',
       '=IF(' + c('Active') + '="Yes",' + c('Latest End') + '-CFG_today,"")',
-      '=IF(OR(' + c('Active') + '<>"Yes",' + c('Pct Spent') + '="",' + c('Pct Time') + '=""),"",IF(' + c('Pct Spent') + '*100<' + c('Pct Time') + '*100-CFG_burnTolerance,"Behind",IF(' + c('Pct Spent') + '*100>' + c('Pct Time') + '*100+CFG_burnTolerance,"Ahead","On pace")))',
+      '=IF(OR(' + c('Active') + '<>"Yes",' + c('Pct Spent') + '="",' + c('Pct Time') + '=""),"",IF(ROUND((' + c('Pct Spent') + '-' + c('Pct Time') + ')*100,6)<-CFG_burnTolerance,"Behind",IF(ROUND((' + c('Pct Spent') + '-' + c('Pct Time') + ')*100,6)>CFG_burnTolerance,"Ahead","On pace")))',
       '=IF(' + c('Financial Status') + '<>"Closed","",IF(' + c('Budget') + '-' + c('Spent') + '>=CFG_underspendMinimum,' + c('Budget') + '-' + c('Spent') + ',0))',
       '=IF(' + c('Financial Status') + '<>"Closed","",IF(' + c('Spent') + '-' + c('Budget') + '>=CFG_underspendMinimum,' + c('Spent') + '-' + c('Budget') + ',0))'
     ];
@@ -2580,20 +2590,20 @@ Engine.measures = (function () {
     m('awd_new', 'New awards', 'Awards', 'Count', 'Proposal ID', 'Is New=Yes', 'First increments of new awards.'),
     m('awd_median', 'Median award increment', 'Awards', 'Median', 'Amount', 'Is Counted=Yes', 'Middle award increment by amount, for the award types that count.'),
     m('exp_total', 'Expenditures (direct + indirect)', 'Expenditures', 'Sum', 'Amount', 'Is Cost Share<>Yes', 'Spending on sponsored projects, excluding cost share.'),
-    m('exp_direct', 'Direct costs', 'Expenditures', 'Sum', 'Amount', 'Is Cost Share<>Yes; Cost Group=Direct', 'Direct spending, excluding cost share.'),
-    m('exp_indirect', 'Indirect costs (F&A)', 'Expenditures', 'Sum', 'Amount', 'Is Cost Share<>Yes; Cost Group=Indirect', 'Indirect (F&A) costs, excluding cost share.'),
+    m('exp_direct', 'Direct costs', 'Expenditures', 'Sum', 'Amount', 'Is Cost Share<>Yes; Cost Group=Direct', 'Spending in every cost category that is not indirect, excluding cost share.'),
+    m('exp_indirect', 'Indirect costs (F&A)', 'Expenditures', 'Sum', 'Amount', 'Is Cost Share<>Yes; Cost Group=Indirect', 'Indirect (F&A) costs, excluding cost share. The "Indirect cost categories" setting says which cost categories are indirect.'),
     m('exp_costshare', 'Cost share spent', 'Expenditures', 'Sum', 'Amount', 'Is Cost Share=Yes', 'Institutional cost share spent on sponsored projects. Never part of sponsored spending.', { second: 'cs_file' }),
     m('cs_file', 'Cost share from its own file', 'Cost Share', 'Sum', 'Amount', '', 'Cost share spending loaded from the Cost Share file. Included in Cost share spent.'),
     m('exp_rate', 'Effective indirect rate', 'Expenditures', 'Ratio', '', 'Is Cost Share<>Yes; Cost Group=Indirect', 'Indirect (F&A) costs divided by direct costs, excluding cost share.', { second: 'exp_direct', format: 'percent' }),
-    m('hl_active', 'Active awards', 'Award Summary', 'Count', 'Proposal Key', 'Active=Yes', 'Awards whose latest awarded increment ends today or later.'),
+    m('hl_active', 'Active awards', 'Award Summary', 'Count', 'Proposal Key', 'Active=Yes', 'Awards whose latest end date, across all increments, is today or later. The award\'s status is not used.'),
     m('hl_end30', 'Ending in 30 days', 'Award Summary', 'Count', 'Proposal Key', 'Active=Yes; Days Left<=30', 'Active awards whose latest awarded increment ends within 30 days.'),
     m('hl_end60', 'Ending in 60 days', 'Award Summary', 'Count', 'Proposal Key', 'Active=Yes; Days Left<=60', 'Active awards whose latest awarded increment ends within 60 days.'),
     m('hl_end90', 'Ending in 90 days', 'Award Summary', 'Count', 'Proposal Key', 'Active=Yes; Days Left<=90', 'Active awards whose latest awarded increment ends within 90 days.'),
-    m('hl_ahead', 'Ahead of time', 'Award Summary', 'Count', 'Proposal Key', 'Pace=Ahead', 'Active awards spending faster than time elapsed, beyond the tolerance.'),
+    m('hl_ahead', 'Ahead of time', 'Award Summary', 'Count', 'Proposal Key', 'Pace=Ahead', 'Active awards whose % of budget spent is more than the tolerance above their % of time elapsed. The tolerance is the "Spending pace tolerance (points)" setting: 15 percentage points unless changed on the Settings tab. Example: with 40% of the time gone, an award is ahead once more than 55% of its budget is spent.'),
     m('hl_budget_active', 'Budget of active awards', 'Award Summary', 'Sum', 'Budget', 'Active=Yes', 'Total awarded to date on active awards.'),
-    m('hl_overspent', 'Overspent on closed awards', 'Award Summary', 'Sum', 'Overspent', 'Financial Status=Closed', 'Spending above budget on awards closed in the financial system.', { yearField: 'Ended FY' }),
-    m('hl_behind', 'Behind on spending', 'Award Summary', 'Count', 'Proposal Key', 'Pace=Behind', 'Active awards spending more slowly than time elapsed, beyond the tolerance.'),
-    m('hl_unspent', 'Unspent on closed awards', 'Award Summary', 'Sum', 'Unspent', 'Financial Status=Closed', 'Budget left on awards closed in the financial system, by the fiscal year the award ended.', { yearField: 'Ended FY' }),
+    m('hl_overspent', 'Overspent on closed awards', 'Award Summary', 'Sum', 'Overspent', 'Financial Status=Closed', 'Spending above budget on awards closed in the financial system, by the fiscal year the award ended. Amounts under "Ignore balances under ($)" on the Settings tab ($100 unless changed) are treated as zero.', { yearField: 'Ended FY' }),
+    m('hl_behind', 'Behind on spending', 'Award Summary', 'Count', 'Proposal Key', 'Pace=Behind', 'Active awards whose % of budget spent is more than the tolerance below their % of time elapsed. The tolerance is the "Spending pace tolerance (points)" setting: 15 percentage points unless changed on the Settings tab. Example: with 40% of the time gone, an award is behind while less than 25% of its budget is spent.'),
+    m('hl_unspent', 'Unspent on closed awards', 'Award Summary', 'Sum', 'Unspent', 'Financial Status=Closed', 'Budget left on awards closed in the financial system, by the fiscal year the award ended. Balances under "Ignore balances under ($)" on the Settings tab ($100 unless changed) are treated as zero.', { yearField: 'Ended FY' }),
     m('hl_unspent_n', 'Closed awards with unspent budget', 'Award Summary', 'Count', 'Proposal Key', 'Financial Status=Closed; Unspent>0', 'Closed awards that left budget unspent.', { yearField: 'Ended FY' }),
     m('hl_budget_closed', 'Budget of closed awards', 'Award Summary', 'Sum', 'Budget', 'Financial Status=Closed', 'Total budget of awards closed in the financial system.', { yearField: 'Ended FY' }),
     m('hl_unspent_pct', 'Unspent as % of budget', 'Award Summary', 'Ratio', '', 'Financial Status=Closed', 'Unspent budget divided by the budget of closed awards.', { second: 'hl_budget_closed', yearField: 'Ended FY', format: 'percent' }),
@@ -2601,7 +2611,7 @@ Engine.measures = (function () {
     m('sl_team', 'Median team days', 'Finished Times', 'Median', 'Team Days', 'Level=Whole workflow', 'Median days the clock was running, for workflows finished in the period. Time on hold is left out.', { format: 'days' }),
     m('sl_hold', 'Median days on hold', 'Finished Times', 'Median', 'Hold Days', 'Level=Whole workflow', 'Median days spent waiting on someone else, for workflows finished in the period.', { format: 'days' }),
     m('sl_step', 'Median days in a step', 'Finished Times', 'Median', 'Team Days', 'Level=Step; Clock=Running', 'Median days a team had a record before passing it on.', { format: 'days' }),
-    m('sl_count', 'Records finished', 'Finished Times', 'Count', 'Record ID', 'Level=Whole workflow', 'Workflows that finished their workflow in the period.'),
+    m('sl_count', 'Records finished', 'Finished Times', 'Count', 'Record ID', 'Level=Whole workflow', 'Records that finished a workflow in the period.'),
     m('hl_overspent_n', 'Overspent closed awards', 'Award Summary', 'Count', 'Proposal Key', 'Financial Status=Closed; Overspent>0', 'Closed awards that spent more than their budget.', { yearField: 'Ended FY' })
   ];
   // A Ratio's numerator is the measure with the same filters and value; the ones above borrow these.
@@ -3715,7 +3725,7 @@ Engine.template = (function () {
     TABS.forEach(function (t) { if (!t.hidden) rows.push([t.name + ' — ' + t.purpose, 'p']); });
     rows.push(['Technical tabs (Data Hub › Show technical tabs): Data Quality, Award Summary, Monthly Summary, Status Tracking, Finished Times, Log and the DASH_ formula tabs. They are rebuilt automatically; do not edit them.', 'small']);
     rows.push(['', 'p']);
-    rows.push(['Guides: the setup and administration guide and the user guide are at ' + repo, 'p']);
+    rows.push(['Guides: the setup and administration guide, the user guide and the reference (every tab, number and assumption) are at ' + repo, 'p']);
     rows.push(['Version ' + Engine.VERSION + ' · MIT license · Smith-Atlas LLC · github.com/' + (settings.releaseRepo || ''), 'small']);
     return rows;
   }

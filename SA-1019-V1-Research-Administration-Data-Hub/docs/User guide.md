@@ -111,7 +111,8 @@ A department's college is its college **today**. If a department moved, its hist
 - **Median days to award** covers original proposals only, not supplements.
 - **Success rate** is the proposals won divided by the proposals decided (won or not won). Proposals still awaiting a decision and withdrawn proposals are left out. **Awaiting a decision** shows how many are undecided; for a recent year the rate rests on fewer proposals and will move as decisions come in.
 - **Pre-proposals** have their own count and are not part of proposals submitted.
-- **Pace** on Portfolio Health compares the share of the budget spent with the share of the award's time that has passed.
+- **Pace** on Portfolio Health compares the share of the budget spent with the share of the award's time that has passed. An award is **Ahead of time** or **Behind on spending** when the two differ by more than 15 percentage points, unless your office has set another tolerance. For example, with 40% of the time gone, *ahead* is more than 55% spent and *behind* is less than 25% spent.
+- **Everything else:** the [reference](Data%20Hub%20reference.md) explains every number and assumption.
 
 ## 5. Downloading a chart
 

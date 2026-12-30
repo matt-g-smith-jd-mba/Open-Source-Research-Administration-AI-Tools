@@ -622,3 +622,15 @@ test('the example files in templates/ load together: every column, status, type,
   const tree = csv(fs.readFileSync(path.join(dir, 'Department hierarchy example.csv'), 'utf8'));
   same(E.hierarchy.toOrgMap(tree, s.collegeLevel), csv(fs.readFileSync(path.join(dir, 'Org Map.csv'), 'utf8')));
 });
+
+test('the reference describes every tab, column, measure and check, and its worked example is right', () => {
+  const ref = require('../tools/reference')(E), fs = require('node:fs'), path = require('node:path');
+  same(E.template.TABS.map(t => t.name).filter(n => !ref.TABS[n]), []);
+  Object.keys(ref.HEADERS).forEach(n => assert.equal(n + ': ' + Object.keys(ref.TABS[n].columns).join(' | '), n + ': ' + ref.HEADERS[n].join(' | ')));
+  E.model.DATASETS.forEach(d => same([d.tab, E.model.fields(d.id).filter(f => !f.description).map(f => f.name)], [d.tab, []]));
+  same(Array.from(Object.values(E.measures.defaults())).filter(m => !m.description || /undefined/.test(ref.rule(m))).map(m => m.id), []);
+  const doc = fs.readFileSync(path.join(__dirname, '..', 'docs', 'Data Hub reference.md'), 'utf8');
+  same(/\{\{|undefined/.test(doc), false);
+  Object.keys(E.measures.defaults()).forEach(id => assert.ok(doc.includes('(`' + id + '`)'), id));
+  assert.ok(doc.includes('The tolerance is ' + E.settings.parse([]).burnTolerance + ' percentage points'));
+});

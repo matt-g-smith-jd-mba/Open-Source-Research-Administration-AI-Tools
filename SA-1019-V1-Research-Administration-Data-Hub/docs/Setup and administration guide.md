@@ -226,10 +226,10 @@ The assistant answers questions in plain English from the AI copy, and attaches 
 4. **Connect Google Drive.** Use a Google account that can open the AI copy.
 5. **Make a project** named "**Data Hub Assistant**" with these instructions:
    > Answer questions about research administration numbers with the Data Hub Assistant skill. The data is the Google Sheet "*WORKBOOK NAME* (AI copy)" in Google Drive or in your Knowledge. Every number comes from the skill's scripts, with its verification workbook attached.
-7.6.**Turn on assistant tools.** In some AI systems (e.g., Amazon Bedrock-based tools), you may need to turn on tools that allow the assistant to run code, analyze spreadsheets, and create artifacts (e.g., Excel, Word), etc.
-8. **Add conversation starters.** If you AI solution permits it, add conversation starters to help users know what types of questions they can ask.
-9. **Share the AI copy.** View only, with the people who will use the assistant. Share the AI copy, not the Data Hub Google Sheet workbook.
-10. Paste the project's link into **Settings › Assistant link** of the Data Hub Google Sheet workbook and run **Data Hub › Refresh summaries and checks**. An **Ask the Data Hub Assistant** button appears on the dashboard.
+6. **Turn on assistant tools.** In some AI systems (e.g., Amazon Bedrock-based tools), you may need to turn on tools that allow the assistant to run code, analyze spreadsheets, and create artifacts (e.g., Excel, Word), etc.
+7. **Add conversation starters.** If your AI solution permits it, add conversation starters to help users know what types of questions they can ask.
+8. **Share the AI copy.** View only, with the people who will use the assistant. Share the AI copy, not the Data Hub Google Sheet workbook.
+9. Paste the project's link into **Settings › Assistant link** of the Data Hub Google Sheet workbook and run **Data Hub › Refresh summaries and checks**. An **Ask the Data Hub Assistant** button appears on the dashboard.
 
 ## 8. Running it day to day
 
@@ -248,6 +248,8 @@ The assistant answers questions in plain English from the AI copy, and attaches 
 What the dashboard shows while a load runs: pages already worked out stay available; others say the Data Hub is refreshing and come back when it finishes.
 
 ## 9. Changing what it shows
+
+**Changing a rule or threshold,** such as the spending pace tolerance (15 percentage points) or the smallest balance to report ($100)? Edit its **Value** on the **Settings** tab, then choose **Data Hub › Refresh summaries and checks**. The [reference](Data%20Hub%20reference.md#2-assumptions-and-where-to-change-them) lists every assumption with its default and where to change it.
 
 You can change titles, definitions, and charts on three tabs with no code. Changes show on the dashboard after the next refresh (**Data Hub › Refresh summaries and checks**).
 
@@ -291,20 +293,20 @@ The built-in measures:
 | `awd_new` | New awards | First increments of new awards. | Awards |
 | `awd_median` | Median award increment | Middle award increment by amount, for the award types that count. | Awards |
 | `exp_total` | Expenditures (direct + indirect) | Spending on sponsored projects, excluding cost share. | Expenditures |
-| `exp_direct` | Direct costs | Direct spending, excluding cost share. | Expenditures |
-| `exp_indirect` | Indirect costs (F&A) | Indirect (F&A) costs, excluding cost share. | Expenditures |
+| `exp_direct` | Direct costs | Spending in every cost category that is not indirect, excluding cost share. | Expenditures |
+| `exp_indirect` | Indirect costs (F&A) | Indirect (F&A) costs, excluding cost share. The "Indirect cost categories" setting says which cost categories are indirect. | Expenditures |
 | `exp_costshare` | Cost share spent | Institutional cost share spent on sponsored projects. Never part of sponsored spending. | Expenditures |
 | `cs_file` | Cost share from its own file | Cost share spending loaded from the Cost Share file. Included in Cost share spent. | Cost Share |
 | `exp_rate` | Effective indirect rate | Indirect (F&A) costs divided by direct costs, excluding cost share. | Expenditures |
-| `hl_active` | Active awards | Awards whose latest awarded increment ends today or later. | Award Summary |
+| `hl_active` | Active awards | Awards whose latest end date, across all increments, is today or later. The award's status is not used. | Award Summary |
 | `hl_end30` | Ending in 30 days | Active awards whose latest awarded increment ends within 30 days. | Award Summary |
 | `hl_end60` | Ending in 60 days | Active awards whose latest awarded increment ends within 60 days. | Award Summary |
 | `hl_end90` | Ending in 90 days | Active awards whose latest awarded increment ends within 90 days. | Award Summary |
-| `hl_ahead` | Ahead of time | Active awards spending faster than time elapsed, beyond the tolerance. | Award Summary |
+| `hl_ahead` | Ahead of time | Active awards whose % of budget spent is more than the tolerance above their % of time elapsed. The tolerance is the "Spending pace tolerance (points)" setting: 15 percentage points unless changed on the Settings tab. Example: with 40% of the time gone, an award is ahead once more than 55% of its budget is spent. | Award Summary |
 | `hl_budget_active` | Budget of active awards | Total awarded to date on active awards. | Award Summary |
-| `hl_overspent` | Overspent on closed awards | Spending above budget on awards closed in the financial system. | Award Summary |
-| `hl_behind` | Behind on spending | Active awards spending more slowly than time elapsed, beyond the tolerance. | Award Summary |
-| `hl_unspent` | Unspent on closed awards | Budget left on awards closed in the financial system, by the fiscal year the award ended. | Award Summary |
+| `hl_overspent` | Overspent on closed awards | Spending above budget on awards closed in the financial system, by the fiscal year the award ended. Amounts under "Ignore balances under ($)" on the Settings tab ($100 unless changed) are treated as zero. | Award Summary |
+| `hl_behind` | Behind on spending | Active awards whose % of budget spent is more than the tolerance below their % of time elapsed. The tolerance is the "Spending pace tolerance (points)" setting: 15 percentage points unless changed on the Settings tab. Example: with 40% of the time gone, an award is behind while less than 25% of its budget is spent. | Award Summary |
+| `hl_unspent` | Unspent on closed awards | Budget left on awards closed in the financial system, by the fiscal year the award ended. Balances under "Ignore balances under ($)" on the Settings tab ($100 unless changed) are treated as zero. | Award Summary |
 | `hl_unspent_n` | Closed awards with unspent budget | Closed awards that left budget unspent. | Award Summary |
 | `hl_budget_closed` | Budget of closed awards | Total budget of awards closed in the financial system. | Award Summary |
 | `hl_unspent_pct` | Unspent as % of budget | Unspent budget divided by the budget of closed awards. | Award Summary |
@@ -312,7 +314,7 @@ The built-in measures:
 | `sl_team` | Median team days | Median days the clock was running, for workflows finished in the period. Time on hold is left out. | Finished Times |
 | `sl_hold` | Median days on hold | Median days spent waiting on someone else, for workflows finished in the period. | Finished Times |
 | `sl_step` | Median days in a step | Median days a team had a record before passing it on. | Finished Times |
-| `sl_count` | Records finished | Workflows that finished their workflow in the period. | Finished Times |
+| `sl_count` | Records finished | Records that finished a workflow in the period. | Finished Times |
 | `hl_overspent_n` | Overspent closed awards | Closed awards that spent more than their budget. | Award Summary |
 
 ### 9.3 Data Dictionary: columns of each export
@@ -471,7 +473,7 @@ Your data, settings and tabs are not touched. **Data Hub › Undo last update** 
 | First fiscal year to load | Auto | Auto = one year before the years shown, moving on by itself each fiscal year. Or type a year such as 2021. Earlier submissions are skipped. |
 | Fiscal years shown | 5 | The current year and the years before it, oldest first. |
 | As-of date | Today | Today, or a fixed date such as 2026-06-30 to check the Data Hub against a report from that day. Active awards, ending soon, pace and service levels use it. |
-| Load earlier award history | Yes | Yes = awards and expenditures from before the first fiscal year are loaded too, so each award's budget, spending, sponsor, and PI are as complete as possible; few awards will exceed this length of time. |
+| Load earlier award history | Yes | Yes = awards and expenditures from before the first fiscal year are loaded too, so each award's budget, spending, sponsor, and PI are as complete as possible; few awards will exceed this length of time. They are never charted by year. |
 
 **Counting rules**
 
@@ -480,7 +482,7 @@ Your data, settings and tabs are not touched. **Data Hub › Undo last update** 
 | Research program types | Research-Basic, Research-Applied, Research-Development | Program types grouped as Research (the HERD Survey grouping). Separate with commas. |
 | Indirect cost categories | Facilities and Administration, F&A, Indirect Costs | Expenditure categories that are indirect (F&A) costs. Every other category is direct. |
 | Cost share fund text | Cost Share | When projects have no Cost Share column, a fund whose description contains this text is cost share. |
-| Closed project statuses | Closed | Used with a Projects export: project statuses that mean closed after the final invoice. An award is closed when all its projects are. |
+| Closed project statuses | Closed | Used with a Projects export: project statuses that mean closed after the final invoice. An award is closed when all its projects are; cost share projects are not considered. |
 | Canceled project statuses | Cancelled, Canceled | Canceled projects are ignored when deciding whether an award is closed. |
 | Parts in a base number | 1 | How many parts of a proposal ID, separated by "-" or ".", make up the number that its supplements and continuations share. 1: 4015732-01 belongs to 4015732 (InfoEd, Kuali). 2: 26-0001-P0001 belongs to 26-0001 (Cayuse). 0: the whole ID. An ID with its own line on the ID List always stays separate. |
 | Characters in a base number | 0 | Only when IDs have no separators: how many characters at the start make up the base number. 0 = use the parts above. |
@@ -490,9 +492,9 @@ Your data, settings and tabs are not touched. **Data Hub › Undo last update** 
 
 | Setting | Default | What it does |
 |---|---|---|
-| Ending soon windows (days) | 30, 60, 90 | Windows for the awards-ending-soon tiles and table. |
-| Spending pace tolerance (points) | 15 | An award is on pace when its % spent is within this many points of its % of time elapsed. |
-| Ignore balances under ($) | 100 | Unspent or overspent amounts smaller than this are ignored. |
+| Ending soon windows (days) | 30, 60, 90 | The windows you can choose on the Awards ending soon table. The three tiles are fixed at 30, 60 and 90 days; to change one, edit its Filters on the Measures tab. |
+| Spending pace tolerance (points) | 15 | An active award is on pace when its % of budget spent is within this many percentage points of its % of time elapsed. Above that it is Ahead of time; below it, Behind on spending. Example with 15: at 40% of the time, on pace is 25% to 55% spent. |
+| Ignore balances under ($) | 100 | On closed awards, an unspent or overspent amount smaller than this counts as zero. |
 
 **Service levels**
 
@@ -601,6 +603,8 @@ Your data, settings and tabs are not touched. **Data Hub › Undo last update** 
 - **Active awards.** Each bar runs from an award’s first start to the end of its latest awarded increment, soonest ending first.
 
 ### Tabs
+
+The [reference](Data%20Hub%20reference.md#4-the-tabs-one-by-one) describes every tab and column in detail.
 
 | Tab | What it holds | Edit it? |
 |---|---|---|

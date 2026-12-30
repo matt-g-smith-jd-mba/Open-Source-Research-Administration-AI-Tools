@@ -35,7 +35,7 @@ Engine.settings = (function () {
     { id: 'asOf', name: 'As-of date', type: 'asof', def: 'Today', group: 'Fiscal year',
       help: 'Today, or a fixed date such as 2026-06-30 to check the Data Hub against a report from that day. Active awards, ending soon, pace and service levels use it.' },
     { id: 'loadHistory', name: 'Load earlier award history', type: 'yesno', def: 'Yes', group: 'Fiscal year',
-      help: 'Yes = awards and expenditures from before the first fiscal year are loaded too, so each award\'s budget, spending, sponsor and PI are complete. They are never charted by year.' },
+      help: 'Yes = awards and expenditures from before the first fiscal year are loaded too, so each award\'s budget, spending, sponsor, and PI are as complete as possible. They are never charted by year.' },
 
     { id: 'researchProgramTypes', name: 'Research program types', type: 'list', def: 'Research-Basic, Research-Applied, Research-Development', group: 'Counting rules',
       help: 'Program types grouped as Research (the HERD Survey grouping). Separate with commas.' },
@@ -44,7 +44,7 @@ Engine.settings = (function () {
     { id: 'costShareText', name: 'Cost share fund text', type: 'text', def: 'Cost Share', group: 'Counting rules',
       help: 'When projects have no Cost Share column, a fund whose description contains this text is cost share.' },
     { id: 'closedProjectStatuses', name: 'Closed project statuses', type: 'list', def: 'Closed', group: 'Counting rules',
-      help: 'Used with a Projects export: project statuses that mean closed after the final invoice. An award is closed when all its non-cost-share projects are.' },
+      help: 'Used with a Projects export: project statuses that mean closed after the final invoice. An award is closed when all its projects are; cost share projects are not considered.' },
     { id: 'cancelledProjectStatuses', name: 'Canceled project statuses', aliases: ['Cancelled project statuses'], type: 'list', def: 'Cancelled, Canceled', group: 'Counting rules',
       help: 'Canceled projects are ignored when deciding whether an award is closed.' },
     { id: 'idParts', name: 'Parts in a base number', type: 'number', def: 1, group: 'Counting rules', options: [1, 2, 3, 0],
@@ -55,11 +55,11 @@ Engine.settings = (function () {
       help: 'Yes when your two systems use the same number for the same award. Used after the ID List, to link spending to awards when there is no Projects export.' },
 
     { id: 'endingSoonDays', name: 'Ending soon windows (days)', type: 'list', def: '30, 60, 90', group: 'Portfolio health',
-      help: 'Windows for the awards-ending-soon tiles and table.' },
+      help: 'The windows you can choose on the Awards ending soon table. The three tiles are fixed at 30, 60 and 90 days; to change one, edit its Filters on the Measures tab.' },
     { id: 'burnTolerance', name: 'Spending pace tolerance (points)', type: 'number', def: 15, group: 'Portfolio health',
-      help: 'An award is on pace when its % spent is within this many points of its % of time elapsed.' },
+      help: 'An active award is on pace when its % of budget spent is within this many percentage points of its % of time elapsed. Above that it is Ahead of time; below it, Behind on spending. Example with 15: at 40% of the time, on pace is 25% to 55% spent.' },
     { id: 'underspendMinimum', name: 'Ignore balances under ($)', type: 'number', def: 100, group: 'Portfolio health',
-      help: 'Unspent or overspent amounts smaller than this are ignored.' },
+      help: 'On closed awards, an unspent or overspent amount smaller than this counts as zero.' },
 
     { id: 'businessDays', name: 'Count business days', type: 'yesno', def: 'No', group: 'Service levels',
       help: 'No = calendar days (default). Yes = weekdays only, skipping the holiday list. Applies to every service level.' },
