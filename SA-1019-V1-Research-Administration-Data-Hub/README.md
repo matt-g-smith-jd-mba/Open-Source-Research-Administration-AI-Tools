@@ -11,6 +11,7 @@ that answers questions with a verification workbook behind every number.
 ## Guides
 
 - [Setup and administration guide](docs/Setup%20and%20administration%20guide.md): installing, running, changing and updating the Data Hub, and adding your own datasets and charts.
+- [Example files](templates/README.md): what each export should look like, with a small set you can load to try the Data Hub.
 - [User guide](docs/User%20guide.md): reading the dashboard, downloading charts and asking the Data Hub Assistant.
 
 ## How it fits together
@@ -35,7 +36,7 @@ that answers questions with a verification workbook behind every number.
 | `dist/google/` | Built files that go inside the template (`node tools/build.js`). Do not edit these. |
 | `tools/` | Build, sample-data generator, workbook planner. |
 | `tests/` | Unit tests, an Apps Script mock, and an end-to-end check that recalculates every formula in LibreOffice and compares it with an independent calculation. |
-| `templates/` | The Statuses document to copy and fill in, and example files showing the columns of the Status History and Cost Share exports. |
+| [`templates/`](templates/README.md) | An example of every file the Data Hub reads, with the columns and formats, and the Statuses document to copy and fill in. All made-up data. |
 | `sample-data/` | Made-up exports for "Example University". No institutional data is ever stored here. |
 
 ## Developing

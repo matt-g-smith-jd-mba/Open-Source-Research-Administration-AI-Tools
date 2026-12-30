@@ -578,3 +578,32 @@ test('cost share in its own file: separate rows, its projects marked, and never 
   const p = E.link.projects(E.link.spending(ex, cs), aw, E.link.index([], []), cfg, s, docs(ST, TY).R), c = n => p.header.indexOf(n);
   same(p.rows.map(r => [r[c('Project Number')], r[c('Cost Share')], r[c('Project Status')]]), [['P1', '', 'Closed'], ['P2', '', 'Closed'], ['P3', 'Yes', 'Closed']]);
 });
+
+test('the example files in templates/ load together: every column, status, type, department and project is known', () => {
+  const fs = require('node:fs'), path = require('node:path'), dir = path.join(__dirname, '..', 'templates'), csv = require('../tools/csv').parse;
+  const s = E.settings.parse([]), files = fs.readdirSync(dir).map(name => ({ name })), q = {}, presets = {}, raw = {};
+  ['awards', 'submissions', 'expenditures', 'projects', 'idlist', 'orgmap', 'funds', 'history', 'costshare'].forEach(id => {
+    const mine = E.files.matching(id, files, s);
+    same([id, mine.length], [id, 1]);
+    raw[id] = csv(fs.readFileSync(path.join(dir, mine[0].name), 'utf8'));
+    const best = E.presets.detect(id, raw[id][0]);
+    same([id, best.result.missing], [id, []]);
+    presets[id] = best.preset.id;
+  });
+  same(E.files.matching('statuses', files, s).map(f => f.name), ['Statuses template.xlsx']);
+  const doc = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'tools', 'statuses_sample.json'), 'utf8'));
+  Object.assign(raw, { statuses: doc.Statuses, types: doc.Types, wfsteps: doc.Workflows });
+  const cfg = E.dictionary.parse(E.dictionary.templateRows(presets));
+  Object.keys(raw).forEach(id => { q[id] = E.load.prepare(id, raw[id][0], raw[id].slice(1), cfg, s); same([id, q[id].problems, q[id].stats.kept], [id, [], raw[id].length - 1]); });
+  const X = require('../tools/status_steps')(E, q, s, E.util.date('2026-12-01')), col = (id, f) => q[id].rows.map(r => r[q[id].header.indexOf(f)]);
+  same([X.unmapped, X.problems], [[], []]);
+  same(['awards', 'submissions'].map(id => col(id, 'Type Rule').concat(col(id, 'Status Rule')).filter(v => !v).length), [0, 0]);
+  const depts = new Set(col('orgmap', 'Department Code')), projects = new Set(col('projects', 'Project Number')), awards = new Set(col('awards', 'Proposal ID')), known = new Set(col('idlist', 'Award ID'));
+  same(['awards', 'submissions', 'expenditures', 'costshare', 'projects'].flatMap(id => col(id, 'Department').filter(d => !depts.has(String(d).split(' ')[0]))), []);
+  same(col('expenditures', 'Project Number').concat(col('costshare', 'Project Number')).filter(p => !projects.has(p)), []);
+  same(col('projects', 'Proposal ID').concat(col('idlist', 'Proposal ID')).filter(p => !awards.has(p)), []);
+  same(col('projects', 'Award ID').filter(a => !known.has(a)), []);
+  // The other way to give departments, an indented hierarchy, comes out the same.
+  const tree = csv(fs.readFileSync(path.join(dir, 'Department hierarchy example.csv'), 'utf8'));
+  same(E.hierarchy.toOrgMap(tree, s.collegeLevel), csv(fs.readFileSync(path.join(dir, 'Org Map.csv'), 'utf8')));
+});

@@ -12,6 +12,8 @@ finished template and use Data Hub › Set up.
 
 ## The Statuses template
 
+`python3 tools/make_example_files.py` writes the example exports in `templates/`. If you change them, load the set and update the totals in `templates/README.md`.
+
 `python3 tools/make_statuses_template.py` writes `templates/Statuses template.xlsx` and the matching rows that the sample data uses. Run it before `make_sample_data.py` if you change the example statuses.
 
 ## Update the published template in place (keeps its link)

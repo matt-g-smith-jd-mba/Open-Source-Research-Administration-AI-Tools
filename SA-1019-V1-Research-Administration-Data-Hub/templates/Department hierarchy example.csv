@@ -1,0 +1,14 @@
+﻿Level 1,Level 2,Level 3,Level 4,Level 5,Description
+UNIV,,,,,Example University
+,ACAD,,,,Academic Affairs
+,,COLL,,,Colleges
+,,,AS,,College of Arts and Sciences
+,,,,1100,Biology
+,,,,1150,Geosciences
+,,,EN,,College of Engineering
+,,,,2100,Civil Engineering
+,,,,2130,Computer Science
+,,,HS,,College of Health Sciences
+,,,,3120,Public Health
+,,,ED,,College of Education
+,,,,4110,Literacy
