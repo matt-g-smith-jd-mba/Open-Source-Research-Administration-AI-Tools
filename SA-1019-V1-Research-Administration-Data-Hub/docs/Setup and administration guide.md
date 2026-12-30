@@ -535,7 +535,7 @@ Your data, settings and tabs are not touched. **Data Hub › Undo last update** 
 |---|---|
 | *Export* file name contains | Text in the export's file name that says which dataset it is (for example "Award"). The newest matching file in the folder is loaded. |
 | *Export* folder | A different Drive folder for this export only. Blank = the Exports folder. |
-| *Export* preset | The column names of a known system (InfoEd, Oracle), or Custom to use the Data Dictionary's "Your column name". |
+| *Export* preset | The column names of a known system (InfoEd, Oracle), or Custom to use the Data Dictionary's "Your column name." |
 
 ### Dashboard pages and charts
 
@@ -617,4 +617,4 @@ Your data, settings and tabs are not touched. **Data Hub › Undo last update** 
 
 ---
 
-MIT license. Copyright © 2026 Smith-Atlas LLC. Source, releases and issues: github.com/matt-g-smith-jd-mba/Open-Source-Research-Administration-AI-Tools
+MIT license. Copyright © 2026 Smith-Atlas LLC. Source, releases, and issues: github.com/matt-g-smith-jd-mba/Open-Source-Research-Administration-AI-Tools
