@@ -1,7 +1,7 @@
 """Connect people to projects in a Data Hub AI copy: a person's projects as lead PI or co-PI, or a project's people.
 
-  python people.py COPY --person "Jordan Rivera" [--person "J. Rivera"] [--role any|lead|co] [--out answers]
-  python people.py COPY --project 30001 [--out answers]
+  python people.py [COPY] --person "Jordan Rivera" [--person "J. Rivera"] [--role any|lead|co] [--out answers]
+  python people.py [COPY] --project 30001 [--out answers]
 
 Repeat --person for other spellings of the same person. Prints JSON, and writes a workbook with one line per project
 whose amounts are live formulas over the AI copy rows they come from.
@@ -92,7 +92,7 @@ def workbook(path, copy, found, about):
 
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument('copy')
+    p.add_argument('copy', nargs='?', help='The AI copy: a file or folder. Leave it out and the newest copy among the files here is used')
     p.add_argument('--person', action='append', default=[])
     p.add_argument('--role', choices=sorted(hub.ROLES), default='any')
     p.add_argument('--project', help='A Proposal Key, Proposal ID or Award ID')

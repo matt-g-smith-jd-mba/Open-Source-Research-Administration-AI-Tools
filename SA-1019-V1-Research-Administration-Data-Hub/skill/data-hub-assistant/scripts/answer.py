@@ -1,10 +1,10 @@
 """Answer a question from the Data Hub AI copy and build its verification workbook.
 
-  python answer.py COPY --measure exp_total [--fy 2027] [--period ytd] [--years 3]
+  python answer.py [COPY] --measure exp_total [--fy 2027] [--period ytd] [--years 3]
                         [--by college] [--top 10] [--where "Sponsor=National Science Foundation"] ...
                         [--person "Jordan Rivera" [--role lead|co]] [--records 25] [--chart] [--out answers]
 
-COPY is the AI copy (.xlsx, or a folder with DATA.csv and GUIDE.csv). Prints a JSON summary with every number;
+COPY is the AI copy (.xlsx, or a folder with DATA.csv and GUIDE.csv). Leave it out to use the newest copy here. Prints a JSON summary with every number;
 writes a workbook whose Answer sheet works each number out with live SUMIFS / COUNTIFS formulas over the rows
 used, beside the value given and a PASS / FAIL check, plus the rows, a reconciliation with the Monthly Summary
 and the sources.
@@ -38,7 +38,7 @@ def col_letter(i):
 
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument('copy')
+    p.add_argument('copy', nargs='?', help='The AI copy: a file or folder. Leave it out and the newest copy among the files here is used')
     p.add_argument('--measure', help='Measure ID from GUIDE › Measures (see list_measures.py)')
     p.add_argument('--fy', type=int, help='Fiscal year (default: the latest with data)')
     p.add_argument('--period', default='ytd', help='ytd (default), full, q1–q4, latest, m1–m12')

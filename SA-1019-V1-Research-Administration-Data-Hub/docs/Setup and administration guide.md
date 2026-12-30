@@ -239,9 +239,11 @@ The assistant answers questions in plain English from the AI copy, and attaches 
 1. **The AI copy.** It is written after each load, next to the workbook, as "*Workbook name* (AI copy)". Its link is on **Settings › AI copy file**. To write it now: **Data Hub › Write the AI copy now**.
 2. **Choose what the assistant can see.** On the Data Dictionary, set **Assistant sees** to **No** for any field to keep out, for example PI or Co-PIs. The next AI copy leaves it blank.
 3. **Upload the skill/plugin.**: Upload `data-hub-assistant.zip` from the release to your "skills" or "plugins" area. Your AI system may require the `data-hub-assistant` skill to be saved as either a .zip or a .skill file before you can upload it.
-4. **Connect Google Drive.** Use a Google account that can open the AI copy.
+4. **Give it the AI copy.** Use either way; both work the same:
+   - **Google Drive:** connect a Google account that can open the AI copy.
+   - **Knowledge:** add the AI copy to the assistant's Knowledge. Some AI systems (e.g., Amazon Bedrock-based tools) bring it in as an Excel (.xlsx) file, which the assistant reads directly. Check whether your system updates the file each day. If it doesn't, replace it when you need newer numbers.
 5. **Make a project** named "**Data Hub Assistant**" with these instructions:
-   > Answer questions about research administration numbers with the Data Hub Assistant skill. The data is the Google Sheet "*WORKBOOK NAME* (AI copy)" in Google Drive or in your Knowledge. Every number comes from the skill's scripts, with its verification workbook attached.
+   > Answer questions about research administration numbers with the Data Hub Assistant skill. The data is the spreadsheet "*WORKBOOK NAME* (AI copy)". Use the Excel (.xlsx) file in your Knowledge if there is one. Look in Google Drive only if there isn't. Every number comes from the skill's scripts, with its verification workbook attached.
 6. **Turn on assistant tools.** In some AI systems (e.g., Amazon Bedrock-based tools), you may need to turn on tools that allow the assistant to run code, analyze spreadsheets, and create artifacts (e.g., Excel, Word), etc.
 7. **Add conversation starters.** If your AI solution permits it, add conversation starters to help users know what types of questions they can ask.
 8. **Share the AI copy.** View only, with the people who will use the assistant. Share the AI copy, not the Data Hub Google Sheet workbook.
@@ -639,5 +641,3 @@ The [reference](Data%20Hub%20reference.md#4-the-tabs-one-by-one) describes every
 ---
 
 MIT license. Copyright © 2026 Smith-Atlas LLC. Source, releases, and issues: github.com/matt-g-smith-jd-mba/Open-Source-Research-Administration-AI-Tools
-
-

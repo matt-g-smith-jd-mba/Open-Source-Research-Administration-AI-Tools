@@ -8,10 +8,14 @@ Copyright (c) 2026 Smith-Atlas LLC. MIT License.
 """
 import csv
 import datetime as dt
+import hashlib
+import json
 import os
 import re
 import statistics
+import tempfile
 import unicodedata
+import zipfile
 
 NUM = re.compile(r'^-?\d+(\.\d+)?$')
 
@@ -22,21 +26,141 @@ def _cell(v):
     return '' if v is None else v
 
 
-def load(path):
-    """Load the copy from an .xlsx file, a folder with DATA.csv and GUIDE.csv, or a DATA.csv beside GUIDE.csv."""
+# -- finding and opening the copy -----------------------------------------------------------------------------
+NOT_FOUND = ('No AI copy was found among the files this code can see. If it is in Knowledge or attached, it was not handed to the '
+             'code tool: run this again with the file in the tool\'s files input, using the exact name or ID the file listing shows, '
+             'or give its path after the script name. Otherwise ask the person to attach the AI copy (.xlsx). '
+             'Text excerpts of the copy are not enough to work out numbers.')
+NOT_A_COPY = 'This file has no DATA and GUIDE tabs. Use the AI copy the Data Hub writes each morning.'
+# Where AI systems put attachments and Knowledge files. The second list is searched only if the first has no copy.
+PLACES = ['.', '/mnt', '/project', '/workspace', '/knowledge', '/data', '/uploads', '/files']
+MORE_PLACES = ['~', tempfile.gettempdir()]
+SKIP = {'node_modules', '__pycache__', 'site-packages', 'proc', 'sys', 'dev', 'usr', 'lib', 'lib64', 'bin', 'sbin', 'etc', 'boot'}
+
+
+def _sheet_names(path):
+    """Tab names of a workbook, without reading its rows. Empty if it isn't one."""
+    try:
+        with zipfile.ZipFile(path) as z:
+            names = re.findall(r'<(?:\w+:)?sheet\s[^>]*?\bname="([^"]*)"', z.read('xl/workbook.xml').decode('utf-8', 'replace'))
+        return {n.upper() for n in names}
+    except (OSError, KeyError, zipfile.BadZipFile):
+        return set()
+
+
+def _is_copy(path):
+    return {'DATA', 'GUIDE'} <= _sheet_names(path)
+
+
+def _search(root, depth=5, most=20000):
+    """Copies under a folder, known by their tabs: AI systems often rename files, so names aren't relied on."""
+    root, seen, found = os.path.abspath(os.path.expanduser(root)), 0, []
+    for folder, subs, files in os.walk(root):
+        level = os.path.relpath(folder, root).count(os.sep) + (folder != root)
+        subs[:] = [] if level >= depth else sorted(d for d in subs if d not in SKIP and not d.startswith('.'))
+        if {'DATA.csv', 'GUIDE.csv'} <= set(files):
+            found.append(folder)
+        for f in files:
+            seen += 1
+            ext = os.path.splitext(f)[1].lower()
+            # Some systems drop the extension or turn "(AI copy)" into something else.
+            if not f.startswith(('~$', '.')) and (ext in ('.xlsx', '.xlsm', '') or 'copy' in ext) and _is_copy(os.path.join(folder, f)):
+                found.append(os.path.join(folder, f))
+        if seen > most:
+            break
+    return found
+
+
+def _made(path):
+    """When a copy was made, from GUIDE › About, to choose the newest of several."""
+    try:
+        if os.path.isdir(path):
+            rows = _csv(os.path.join(path, 'GUIDE.csv'))
+        else:
+            from openpyxl import load_workbook
+            with open(path, 'rb') as f:
+                wb = load_workbook(f, read_only=True, data_only=True)
+                ws = wb[next(n for n in wb.sheetnames if n.upper() == 'GUIDE')]
+                rows = [list(r) for r in ws.iter_rows(max_row=40, max_col=2, values_only=True)]
+        for r in rows:
+            if len(r) > 1 and text(r[0]) == 'Made':
+                return r[1].isoformat(' ')[:16] if isinstance(r[1], dt.datetime) else text(r[1])
+    except Exception:  # an unreadable file is never the newest
+        pass
+    return ''
+
+
+def find(root=None):
+    """Every AI copy here, newest first: in one folder, or in the places AI systems keep files."""
+    for places in ([[root]] if root else [PLACES, MORE_PLACES]):
+        found = {}
+        for place in places:
+            for p in _search(place):
+                found.setdefault(os.path.realpath(p), p)
+        if found:
+            found = list(found.values())
+            return sorted(found, key=_made, reverse=True) if len(found) > 1 else found
+    return []
+
+
+def load(path=None):
+    """Open the copy. With no path, or a folder, the newest copy there is found and used.
+
+    Reads an .xlsx file (whatever its name), a folder with DATA.csv and GUIDE.csv, or DATA.csv beside GUIDE.csv."""
+    others = []
+    if not path or (os.path.isdir(path) and not os.path.exists(os.path.join(path, 'DATA.csv'))):
+        found = find(path)
+        if not found:
+            raise SystemExit(NOT_FOUND)
+        path, others = found[0], found[1:]
+    if not os.path.exists(path):
+        raise SystemExit('There is no file at %s. Leave the path out and the copy is found for you.' % path)
     if os.path.isdir(path):
-        return Copy(_csv(os.path.join(path, 'DATA.csv')), _csv(os.path.join(path, 'GUIDE.csv')), path)
-    if path.lower().endswith('.csv'):
-        folder = os.path.dirname(path)
-        return Copy(_csv(path), _csv(os.path.join(folder, 'GUIDE.csv')), path)
+        copy = Copy(_csv(os.path.join(path, 'DATA.csv')), _csv(os.path.join(path, 'GUIDE.csv')), path)
+    elif path.lower().endswith('.csv'):
+        guide = os.path.join(os.path.dirname(path), 'GUIDE.csv')
+        if not os.path.exists(guide):
+            raise SystemExit('GUIDE.csv is not beside this file. Use the .xlsx copy, or attach both tabs.')
+        copy = Copy(_csv(path), _csv(guide), path)
+    else:
+        copy = Copy(*_workbook(path), path)
+    copy.others = others
+    return copy
+
+
+def _workbook(path):
+    """The DATA and GUIDE rows of a workbook. The first read is kept, so later questions open it in a moment."""
+    st = os.stat(path)
+    key = hashlib.sha256(('%s|%d|%d|1' % (os.path.realpath(path), st.st_size, st.st_mtime_ns)).encode()).hexdigest()[:24]
+    kept = None
+    try:
+        folder = os.path.join(tempfile.gettempdir(), 'data-hub-assistant-%d' % (os.getuid() if hasattr(os, 'getuid') else 0))
+        os.makedirs(folder, mode=0o700, exist_ok=True)
+        if not hasattr(os, 'getuid') or os.stat(folder).st_uid == os.getuid():
+            kept = os.path.join(folder, key + '.json')
+            with open(kept, encoding='utf-8') as f:
+                return [[[dt.date.fromisoformat(v[0]) if type(v) is list else v for v in r] for r in rows] for rows in json.load(f)]
+    except (OSError, ValueError):
+        pass  # not read before
+    if not _is_copy(path):
+        raise SystemExit(NOT_A_COPY)
     from openpyxl import load_workbook
-    wb = load_workbook(path, read_only=True, data_only=True)
-    names = {n.upper(): n for n in wb.sheetnames}
-    if 'DATA' not in names or 'GUIDE' not in names:
-        raise SystemExit('This file has no DATA and GUIDE tabs. Use the AI copy the Data Hub writes each morning.')
-    data = [[_cell(v) for v in r] for r in wb[names['DATA']].iter_rows(values_only=True)]
-    guide = [[_cell(v) for v in r] for r in wb[names['GUIDE']].iter_rows(values_only=True)]
-    return Copy(data, guide, path)
+    with open(path, 'rb') as f:
+        wb = load_workbook(f, read_only=True, data_only=True)
+        names = {n.upper(): n for n in wb.sheetnames}
+        tabs = [[[_cell(v) for v in r] for r in wb[names[t]].iter_rows(values_only=True)] for t in ('DATA', 'GUIDE')]
+    if kept:
+        try:
+            fd, part = tempfile.mkstemp(dir=os.path.dirname(kept))
+            with os.fdopen(fd, 'w', encoding='utf-8') as f:
+                json.dump(tabs, f, default=lambda v: [v.isoformat()] if isinstance(v, dt.date) else str(v))
+            os.replace(part, kept)
+            for old in os.listdir(os.path.dirname(kept)):  # only today's copy is kept
+                if old != os.path.basename(kept):
+                    os.remove(os.path.join(os.path.dirname(kept), old))
+        except OSError:
+            pass
+    return tabs
 
 
 def _csv(p):

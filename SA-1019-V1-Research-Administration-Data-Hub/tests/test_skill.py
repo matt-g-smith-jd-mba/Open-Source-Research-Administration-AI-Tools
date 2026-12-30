@@ -79,6 +79,56 @@ class SkillTest(unittest.TestCase):
         formulas = [c.value for row in wb['Answer'].iter_rows() for c in row if isinstance(c.value, str) and c.value.startswith('=SUMIFS(')]
         self.assertTrue(formulas and all('Rows!' in f for f in formulas))
 
+    def test_finds_the_copy_whatever_its_name(self):
+        import shutil
+        d = tempfile.mkdtemp()
+        os.makedirs(os.path.join(d, 'knowledge', 'a1'))
+        from openpyxl import Workbook
+        Workbook().save(os.path.join(d, 'Other report (AI copy).xlsx'))          # not a copy: no DATA and GUIDE
+        with open(os.path.join(d, 'broken.xlsx'), 'w') as f:
+            f.write('not a workbook')
+        for name in ('3f9a_Example_Data_Hub__AI_copy_.xlsx', 'Example Data Hub (AI copy)'):   # renamed, and no extension
+            p = os.path.join(d, 'knowledge', 'a1', name)
+            shutil.copy(self.path, p)
+            self.assertEqual(hub.find(d), [p])
+            c = hub.load(d)
+            self.assertEqual((c.path, c.rows), (p, self.copy.rows))
+            os.remove(p)
+        with self.assertRaises(SystemExit) as e:
+            hub.load(d)
+        self.assertIn('attach the AI copy', str(e.exception))
+
+    def test_no_path_given(self):
+        out = json.loads(subprocess.check_output([sys.executable, os.path.join(SCRIPTS, 'answer.py'), '--measure', 'awd_amount', '--out', self.tmp],
+                                                 cwd=self.tmp, env=dict(os.environ, XLSX_RECALC='/nonexistent')))
+        self.assertEqual(out['results'][0]['value'], 400)
+
+    def test_newest_copy_is_used(self):
+        from openpyxl import load_workbook
+        d = tempfile.mkdtemp()
+        for name, made in (('a.xlsx', '2026-12-29 06:05'), ('b.xlsx', '2026-12-30 06:05'), ('c.xlsx', '2026-12-28 06:05')):
+            wb = load_workbook(self.path)
+            for r in wb['GUIDE'].iter_rows(max_col=2):
+                if r[0].value == 'Made':
+                    r[1].value = made
+            wb.save(os.path.join(d, name))
+        c = hub.load(d)
+        self.assertEqual([os.path.basename(x) for x in [c.path] + c.others], ['b.xlsx', 'a.xlsx', 'c.xlsx'])
+
+    def test_second_read_matches_and_a_changed_file_is_read_again(self):
+        from openpyxl import load_workbook
+        d = tempfile.mkdtemp()
+        p = os.path.join(d, 'copy.xlsx')
+        load_workbook(self.path).save(p)
+        first, second = hub.load(p), hub.load(p)
+        self.assertEqual((first.rows, first.guide), (second.rows, second.guide))
+        self.assertEqual([[type(v) for v in r] for r in first.rows], [[type(v) for v in r] for r in second.rows])
+        wb = load_workbook(p)
+        i = first.col['Amount'] + 1
+        wb['DATA'].cell(2, i).value = 12345
+        wb.save(p)
+        self.assertEqual(hub.load(p).rows[0][i - 1], 12345)
+
     def test_ratio_and_records(self):
         j = self.run_answer('--measure', 'exp_rate')
         self.assertAlmostEqual(j['results'][0]['value'], 0.4)

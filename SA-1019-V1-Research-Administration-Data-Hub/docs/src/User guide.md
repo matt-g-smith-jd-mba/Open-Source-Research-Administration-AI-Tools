@@ -2,6 +2,10 @@
 
 Version {{VERSION}}. For anyone who uses the dashboard or the Data Hub Assistant. You don't need access to the workbook itself.
 
+## Contents
+
+{{TOC}}
+
 ---
 
 ## 1. Opening the dashboard

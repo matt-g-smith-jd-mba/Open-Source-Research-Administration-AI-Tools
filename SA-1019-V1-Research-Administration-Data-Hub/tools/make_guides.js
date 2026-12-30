@@ -7,6 +7,7 @@
  *   {{STYLES}}    chart styles that can be used on the Charts tab
  *   {{MENU}}      the Data Hub menu
  *   {{VERSION}}   the engine version
+ *   {{TOC}}       a linked table of contents, from the guide's own headings
  *   {{TABS}}, {{MEASURE_RULES}}, {{CHECKS}}   for the reference, from tools/reference.js
  *   {{DEF:id}}    one setting's default
  * Usage: node tools/make_guides.js   (writes docs/<name>.md)
@@ -102,9 +103,22 @@ function def(id) {
 
 const fills = { SETTINGS: settings(), MEASURES: measures(), PAGES: pages(), STYLES: styles(), MENU: menu(), VERSION: E.VERSION,
   TABS: ref.tabs(), MEASURE_RULES: ref.measureRules(), CHECKS: ref.checks() };
+/** Sections as a numbered list, with their parts on the line below. Links follow GitHub's rule for heading anchors. */
+function contents(text) {
+  const link = h => '[' + h.replace(/^\d+(\.\d+)?\.? /, '') + '](#' + h.toLowerCase().replace(/[^\p{L}\p{N}\s_-]/gu, '').replace(/ /g, '-') + ')';
+  const out = [];
+  text.split('\n').forEach(line => {
+    const m = /^(##|###) (.+)$/.exec(line);
+    if (!m || m[2] === 'Contents') return;
+    if (m[1] === '##') out.push({ top: m[2], parts: [] });
+    else if (out.length) out[out.length - 1].parts.push(m[2]);
+  });
+  return out.map((s, i) => (i + 1) + '. **' + link(s.top) + '**' + (s.parts.length ? '<br>' + s.parts.map(link).join(' · ') : '')).join('\n');
+}
+
 const srcDir = path.join(root, 'docs', 'src');
 for (const f of fs.readdirSync(srcDir).filter(x => x.endsWith('.md'))) {
   const text = fs.readFileSync(path.join(srcDir, f), 'utf8').replace(/\{\{DEF:(\w+)\}\}/g, (m, id) => def(id)).replace(/\{\{(\w+)\}\}/g, (m, k) => (k in fills ? fills[k].trim() : m));
-  fs.writeFileSync(path.join(root, 'docs', f), text);
+  fs.writeFileSync(path.join(root, 'docs', f), text.replace('{{TOC}}', () => contents(text)));
   console.log('Wrote docs/' + f);
 }

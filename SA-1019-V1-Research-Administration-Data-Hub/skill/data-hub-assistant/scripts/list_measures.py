@@ -1,6 +1,6 @@
 """List the measures in a Data Hub AI copy, the columns of DATA, and what the copy covers.
 
-  python list_measures.py COPY [--values "Sponsor"]
+  python list_measures.py [COPY] [--values "Sponsor"]
 
 --values COLUMN lists the distinct values of a DATA column (with row counts), to find the exact spelling
 for --where or --by.
@@ -19,7 +19,7 @@ import hub  # noqa: E402
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument('copy')
+    p.add_argument('copy', nargs='?', help='The AI copy: a file or folder. Leave it out and the newest copy among the files here is used')
     p.add_argument('--values', help='List the distinct values of this DATA column')
     p.add_argument('--dataset', help='With --values: only rows of this dataset')
     a = p.parse_args()
@@ -32,6 +32,7 @@ def main():
         return
     fy, fm = c.latest
     out = {
+        'copy_file': c.path, 'older_copies_not_used': c.others,
         'institution': hub.text(c.about.get('Institution')), 'office': hub.text(c.about.get('Office')),
         'contact': hub.text(c.about.get('Contact')), 'dashboard': hub.text(c.about.get('Dashboard')),
         'copy_made': hub.text(c.about.get('Made')), 'latest_fiscal_year': fy, 'latest_fiscal_month': fm,
