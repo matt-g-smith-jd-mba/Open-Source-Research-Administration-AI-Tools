@@ -31,7 +31,7 @@
       "name": "Setup",
       "type": "SERVER_JS",
       "file": "Setup.gs",
-      "sha256": "79a061a7cf2be80573c788fa8100a2bd53205f77c38b876b69a4628ffb002b4d"
+      "sha256": "f3e0e6e9282b88aa6f241f98ab7cd2dc669113d75b0472ced4baba82fff002c6"
     },
     {
       "name": "SetupPanel",

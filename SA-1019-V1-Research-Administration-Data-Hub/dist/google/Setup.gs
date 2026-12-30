@@ -37,7 +37,10 @@ function buildTemplate() {
     sources[id] = f ? { id: f.getId(), name: f.getName() + ' (sample)' } : { url: SAMPLE.BASE + SAMPLE.FILES[id], name: SAMPLE.FILES[id] + ' (sample)' };
   });
   const res = startLoad_(loadOrder_(), { sources: sources, sample: true, force: true });
-  try { alert_(res.message + (res.done ? '' : ' The template is ready when Data Hub › Load status says no load is in progress.')); } catch (e) { /* run from the editor */ }
+  // A message box would hold a run started from the editor until someone found it in the Sheet and closed it.
+  const said = res.message + (res.done ? '' : ' The template is ready when Data Hub › Load status says no load is in progress.');
+  console.log(said);
+  try { toast_(said); } catch (e) { /* no Sheet open */ }
   return res;
 }
 
@@ -49,15 +52,34 @@ function buildTemplate() {
 function rebuildTemplate() {
   const ss = hub_(), st = ss.getSheetByName('Settings');
   const row = st ? st.getDataRange().getValues().filter(r => r[0] === 'Sample data loaded')[0] : null;
-  if (st && !(row && /^y/i.test(String(row[1])))) throw new Error('This workbook has loaded real data, so it was not rebuilt. Run this only in the template.');
+  const sample = !!row && /^y/i.test(String(row[1]));
+  // A rebuild that stopped part way leaves Settings at its defaults but no data, so it can simply be run again.
+  const data = ['Awards', 'Submissions', 'Expenditures'].some(n => { const sh = ss.getSheetByName(n); return !!sh && sh.getLastRow() > 1; });
+  if (data && !sample) throw new Error('This workbook has loaded real data, so it was not rebuilt. Run this only in the template.');
   ScriptApp.getProjectTriggers().forEach(t => ScriptApp.deleteTrigger(t));
   PropertiesService.getScriptProperties().deleteAllProperties();
-  ss.getNamedRanges().forEach(n => n.remove());
-  const old = ss.getSheets();
-  const tmp = ss.insertSheet('Rebuilding ' + Date.now());
-  old.forEach(sh => ss.deleteSheet(sh));
-  tmp.setName('Sheet1'); // buildTabs_ removes it once the real tabs exist
+  retry_(() => ss.getNamedRanges().forEach(n => n.remove()));
+  const keep = 'Rebuilding';
+  retry_(() => { if (!ss.getSheetByName(keep)) ss.insertSheet(keep); });
+  // Formula tabs go before the data tabs they read: deleting the data first makes Google recalculate every formula.
+  const rank = n => (/^DASH_/.test(n) ? 0 : /^(Checks|Monthly Summary|Data Quality)$/.test(n) ? 1 : n === 'Award Summary' ? 2 : /^(Expenditures|Cost Share)$/.test(n) ? 3 : 4);
+  const names = ss.getSheets().map(sh => sh.getName()).filter(n => n !== keep).sort((a, b) => rank(a) - rank(b));
+  names.forEach(n => retry_(() => { const sh = ss.getSheetByName(n); if (sh) ss.deleteSheet(sh); }));
+  retry_(() => ss.getSheetByName(keep).setName('Sheet1')); // buildTabs_ removes it once the real tabs exist
+  console.log('Old tabs removed. Building the new ones.');
   return buildTemplate();
+}
+
+/** Run a change to the Sheet and make sure Google has applied it; when Google's service fails, wait and try again. */
+function retry_(fn) {
+  for (let i = 1; ; i++) {
+    try { const out = fn(); SpreadsheetApp.flush(); return out; }
+    catch (e) {
+      if (i >= 5 || !/Service (Spreadsheets|error)|timed out|internal error|server error|try again/i.test(e.message)) throw e;
+      console.log('Google was busy (' + e.message + '). Trying again.');
+      Utilities.sleep(5000 * i);
+    }
+  }
 }
 
 /**
@@ -72,8 +94,8 @@ function buildTabs_(opts) {
   Engine.template.TABS.forEach((t, i) => {
     let sh = ss.getSheetByName(t.name);
     const isNew = !sh;
-    if (isNew) sh = ss.insertSheet(t.name, i);
-    if (isNew) fillTab_(sh, t, presetIds);
+    if (isNew) sh = retry_(() => ss.getSheetByName(t.name) || ss.insertSheet(t.name, Math.min(i, ss.getSheets().length)));
+    if (isNew) retry_(() => fillTab_(sh, t, presetIds));
     sh.setTabColor(t.kind === 'config' ? STYLE.CONFIG_TAB : t.kind === 'data' ? STYLE.DATA_TAB : t.kind === 'guide' ? STYLE.GUIDE_TAB : STYLE.DERIVED_TAB);
     if (t.hidden) sh.hideSheet();
   });

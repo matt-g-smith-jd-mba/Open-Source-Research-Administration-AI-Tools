@@ -366,9 +366,15 @@ test('the template is rebuilt in the same Sheet: old tabs, names and triggers go
   book.insertSheet('Status Map'); book.insertSheet('DASH_Old').hidden = true; book.names.CFG_ncTypes = {};
   book.map['Data Dictionary'].cell(3, 6).v = '=OLD()';
   vm.runInContext("ScriptApp.newTrigger('dailyLoad').timeBased().everyDays(1).atHour(6).create()", ctx);
+  // Google fails twice while the tabs change, and an earlier try stopped part way.
+  const ins = book.insertSheet.bind(book); let bad = 2, order = [];
+  book.insertSheet = (n, at) => { if (n === 'Settings' && bad-- > 0) throw new Error('Service Spreadsheets failed while accessing document with id X.'); return ins(n, at); };
+  const del = book.deleteSheet.bind(book); book.deleteSheet = x => { order.push(x.name); del(x); };
+  ctx.Utilities.sleep = () => {};
   let r = vm.runInContext('rebuildTemplate()', ctx);
   while (!r.done) r = vm.runInContext('runJob_()', ctx);
   assert.ok(!r.failed, r.message);
+  assert.ok(order.indexOf('DASH_Overview') < order.indexOf('Award Summary') && order.indexOf('Award Summary') < order.indexOf('Expenditures') && order.indexOf('Expenditures') < order.indexOf('Awards'), 'formula tabs go first');
   assert.ok(!book.map['Status Map'] && !book.map.DASH_Old && !book.map.Sheet1 && !book.names.CFG_ncTypes && book.names.CFG_idParts);
   assert.notEqual(book.map['Data Dictionary'].cell(3, 6).v, '=OLD()');
   api.Engine.template.TABS.forEach(t => assert.ok(book.map[t.name], t.name));
@@ -378,6 +384,11 @@ test('the template is rebuilt in the same Sheet: old tabs, names and triggers go
   assert.equal(book.getId(), 'HUB', 'same Sheet, same link');
   book.map.Settings.cells.find(x => x[0].v === 'Sample data loaded')[1].v = 'No';
   assert.throws(() => vm.runInContext('rebuildTemplate()', ctx), /real data/);
+  // Stopped part way: default Settings, no data. It can be run again.
+  ['Awards', 'Submissions', 'Expenditures'].forEach(n => delete book.map[n]);
+  r = vm.runInContext('rebuildTemplate()', ctx);
+  while (!r.done) r = vm.runInContext('runJob_()', ctx);
+  assert.ok(!r.failed && book.map.Awards.getLastRow() > 10);
 });
 
 test('a run cut off by Google (no chance to save) is carried on by the watchdog trigger', () => {
