@@ -2,7 +2,7 @@
 
 Version 1.0.0. For the person who installs the Data Hub and keeps it running. Allow about two hours for setup, most of it waiting for the first load. You don't need to write code: everything is done from the Data Hub menu and a few tabs.
 
-People who only use the dashboard or the assistant need the *User guide* instead.
+People who only use the dashboard or the assistant need the [**User Guide**](https://github.com/matt-g-smith-jd-mba/Open-Source-Research-Administration-AI-Tools/blob/main/SA-1019-V1-Research-Administration-Data-Hub/docs/User%20guide.md) instead.
 
 ---
 
