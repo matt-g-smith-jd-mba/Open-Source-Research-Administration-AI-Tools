@@ -70,7 +70,7 @@ This tool looks across all of your institution's sponsored projects instead of o
 
 | Tool | What it does | You give it | You get back |
 | --- | --- | --- | --- |
-| [**SA-1019-V1 Research Administration Data Hub**](SA-1019-V1-Research-Administration-Data-Hub) | Loads your proposal-system and financial-system exports into a Google Sheet each morning, checks them, and feeds a dashboard for leaders. The Data Hub Assistant, an Agent Skill, answers questions about the numbers in plain English. | Exports of awards, submissions, projects, and expenditures (InfoEd and Oracle column names are built in, or use your own), and a list of departments and colleges | A web dashboard with chart downloads that include the formulas and rows behind them, and answers that come with a verification workbook |
+| [**SA-1019-V1 Research Administration Data Hub**](SA-1019-V1-Research-Administration-Data-Hub) | Loads your proposal-system and financial-system exports into a Google Sheet each morning, checks them, and feeds a dashboard for leaders. The Data Hub Assistant, an Agent Skill, answers questions about the numbers in plain English. | Exports of awards, submissions, status history, and expenditures (InfoEd and Oracle column names are built in, or use your own), a list of departments and colleges, and your Statuses document, which says what counts (a template is included) | A web dashboard with chart downloads that include the formulas and rows behind them, and answers that come with a verification workbook |
 
 ### General tools
 
@@ -157,6 +157,7 @@ The **SA-1019-V1 Research Administration Data Hub** folder is organized differen
 | [`README.md`](SA-1019-V1-Research-Administration-Data-Hub/README.md) | What the Data Hub is, the template link, and notes for developers. Start here. |
 | [`docs/`](SA-1019-V1-Research-Administration-Data-Hub/docs) | The setup and administration guide and the user guide. |
 | [`skill/data-hub-assistant/`](SA-1019-V1-Research-Administration-Data-Hub/skill/data-hub-assistant) | The Data Hub Assistant skill, as `data-hub-assistant.skill` and `data-hub-assistant.zip`. Use whichever your AI tool accepts, without unzipping it. |
+| [`templates/`](SA-1019-V1-Research-Administration-Data-Hub/templates) | The Statuses document to copy and fill in, and example files for the Status History and Cost Share exports. |
 | [`sample-data/`](SA-1019-V1-Research-Administration-Data-Hub/sample-data) | Made-up exports for "Example University." |
 | `src/`, `dist/`, `tools/`, `tests/` | The code behind the template, for developers. You don't need these to use the Data Hub: the template already has the code inside. |
 
