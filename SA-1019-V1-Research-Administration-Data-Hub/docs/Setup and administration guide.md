@@ -37,7 +37,7 @@ You need:
 | Status History (every status each record has had, with dates) | Proposal system | Recommended. Without it, the Data Hub starts its own from the current statuses |
 | Cost Share (same columns as Expenditures) | Financial system | Optional: cost share spending, kept apart from sponsored spending |
 
-**See an example of each file** in the `templates` folder on GitHub. Its README lists the columns each file must have and the formats the Data Hub reads. Your headers can be different: you match them on the Data Dictionary.
+**See an example of each file** in the [**Templates**](https://github.com/matt-g-smith-jd-mba/Open-Source-Research-Administration-AI-Tools/tree/main/SA-1019-V1-Research-Administration-Data-Hub/templates) folder. Its README lists the columns each file must have and the formats the Data Hub reads. Your headers can be different: you match them on the Data Dictionary.
 
 **What each export should include**
 
