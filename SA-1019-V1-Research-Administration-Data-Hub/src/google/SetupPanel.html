@@ -85,7 +85,7 @@ var STEPS = [
   { id: 'brand', label: 'Branding' },
   { id: 'fiscal', label: 'Fiscal year' },
   { id: 'data', label: 'Data' },
-  { id: 'org', label: 'Org Map' },
+  { id: 'rules', label: 'Counting and time' }, { id: 'org', label: 'Org Map' },
   { id: 'load', label: 'Load' },
   { id: 'schedule', label: 'Schedule' },
   { id: 'dashboard', label: 'Dashboard' }
@@ -119,6 +119,7 @@ function isDone(id) {
     case 'brand': return s.institutionName && s.institutionName !== 'Example University';
     case 'fiscal': return !!s.fyStartMonth;
     case 'data': return !!s.dataFolder;
+    case 'rules': return !!s.dataFolder && !s.sampleData;
     case 'org': return state.orgRows > 0 && !s.sampleData;
     case 'load': return !!state.load.last && !s.sampleData;
     case 'schedule': return state.schedule;
@@ -136,7 +137,7 @@ function render() {
     h += '<h1>Set up the Data Hub</h1><p class="lead">About 20 minutes. You can stop at any step; everything saves as you go.</p>';
     if (s.sampleData) h += '<div class="note warn">This copy holds made-up sample data for “Example University”. Your first real load replaces it.</div>';
     h += '<h2>Before you start</h2><ol class="steps"><li>Your exports land in a Drive folder (for example, scheduled InfoEd and Oracle reports).</li>' +
-      '<li>You can open that folder in Drive.</li><li>You have a list of departments and the college each belongs to.</li></ol>' +
+      '<li>You can open that folder in Drive.</li><li>You have a list of departments and the college each belongs to.</li><li>Your Statuses document is in that folder: which statuses and types count, and who has a record at each step.</li></ol>' +
       '<h2>Permissions</h2><p>Google asked you to allow this workbook to read your Drive files, run on a schedule and connect to GitHub (to check for updates). ' +
       'It never sends your data anywhere: everything stays in this Sheet and your Drive.</p>' +
       '<p class="help">Signed in as ' + esc(state.email || 'you') + '. Version ' + esc(state.version) + '.</p>';
@@ -160,8 +161,9 @@ function render() {
       [[7, 'July 1 – June 30'], [10, 'October 1 – September 30'], [1, 'January 1 – December 31']].map(function (o) {
         return '<label><input type="radio" name="fy" value="' + o[0] + '"' + (+s.fyStartMonth === o[0] ? ' checked' : '') + '>' + o[1] + '</label>';
       }).join('') + '</div>' +
-      '<div class="row"><div><label for="firstFiscalYear">First fiscal year to load</label><input type="number" id="firstFiscalYear" value="' + esc(s.firstFiscalYear) + '"><div class="help">Earlier rows are skipped. Load a year or two more than you show, for comparisons.</div></div>' +
-      '<div><label for="yearsShown">Fiscal years shown</label><input type="number" id="yearsShown" min="2" max="10" value="' + esc(s.yearsShown) + '"><div class="help">The current year and the years before it, oldest first.</div></div></div>';
+      '<div class="row"><div><label for="firstFiscalYear">First fiscal year to load</label><input type="text" id="firstFiscalYear" value="' + esc(s.firstFiscalYear) + '"><div class="help">Auto keeps one year before the years shown and moves on by itself each fiscal year. Or type a year.</div></div>' +
+      '<div><label for="yearsShown">Fiscal years shown</label><input type="number" id="yearsShown" min="2" max="10" value="' + esc(s.yearsShown) + '"><div class="help">The current year and the years before it, oldest first.</div></div></div>' +
+      '<div class="row"><div><label for="asOf">As-of date</label><input type="text" id="asOf" value="' + esc(s.asOf) + '"><div class="help">Leave as Today. To check the Data Hub against an older report, type its date, such as 2026-06-30, and change it back afterwards.</div></div><div></div></div>';
   } else if (id === 'data') {
     h += '<h1>Data</h1><p class="lead">Where your exports land, and which columns to expect in each.</p>' +
       '<label for="dataFolder">Exports folder (Drive link)</label><div class="row"><div style="flex:4"><input type="text" id="dataFolder" value="' + esc(s.dataFolder) + '" placeholder="https://drive.google.com/drive/folders/…"></div>' +
@@ -176,6 +178,23 @@ function render() {
           '<td><select aria-label="' + esc(d.tab) + ' preset" data-preset="' + d.id + '">' + opts + '</select></td><td id="found_' + d.id + '" class="help">Check the folder to see</td></tr>';
       }).join('') + '</tbody></table>' +
       '<p class="help">A different column name? Type it in “Your column name” on the Data Dictionary tab and choose “My own column names”. Separate several possible names with “ | ”.</p>';
+  } else if (id === 'rules') {
+    h += '<h1>Counting and time</h1><p class="lead">What counts is decided in one place: your Statuses document. This page covers the three things it cannot know.</p>' +
+      '<div class="note ok">The Statuses document is a spreadsheet in your exports folder with the tabs Statuses, Types and Workflows. Start from <strong>Statuses template.xlsx</strong>. Anything it does not list is not counted, and Checks tells you.</div>' +
+      '<h2>Which IDs belong together</h2><p>Supplements and continuations usually share a base number with the original proposal. Choose how your system writes it.</p>' +
+      '<div class="row"><div><label for="idChoice">Base number</label><select id="idChoice">' +
+      [['1', 'The first part: 4015732-01 → 4015732 (InfoEd, Kuali)'], ['2', 'The first two parts: 26-0001-P0001 → 26-0001 (Cayuse)'], ['3', 'The first three parts'], ['0', 'The whole ID: nothing is shared'], ['len', 'The first characters (IDs without separators)']].map(function (o) {
+        var on = +s.idLength > 0 ? o[0] === 'len' : o[0] === String(s.idParts);
+        return '<option value="' + o[0] + '"' + (on ? ' selected' : '') + '>' + esc(o[1]) + '</option>';
+      }).join('') + '</select></div><div id="idLenBox"><label for="idLen">How many characters</label><input type="number" id="idLen" min="1" max="40" value="' + esc(+s.idLength > 0 ? s.idLength : 7) + '"></div></div>' +
+      '<div id="idPreview" class="help" role="status"></div>' +
+      '<h2>Status History</h2><label for="historyFile">What your status export holds</label><select id="historyFile">' +
+      [['Full history', 'Every status each record has had, with dates'], ['Current status only', 'Only the current status: the Data Hub builds the history from now on']].map(function (o) { return '<option value="' + o[0] + '"' + (s.historyFile === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select>' +
+      '<div class="help">With no status export at all, the Data Hub keeps its own history from the statuses in Awards and Submissions.</div>' +
+      '<h2>Counting days</h2><div class="radio" role="radiogroup" aria-label="Count days as">' +
+      [['No', 'Calendar days'], ['Yes', 'Business days (Monday to Friday, less the holidays below)']].map(function (o) { return '<label><input type="radio" name="bd" value="' + o[0] + '"' + ((s.businessDays ? 'Yes' : 'No') === o[0] ? ' checked' : '') + '>' + o[1] + '</label>'; }).join('') + '</div>' +
+      '<label for="holidays">Holidays</label><input type="text" id="holidays" value="' + esc(s.holidays) + '" placeholder="2026-12-25, 2027-01-01">' +
+      '<div class="help">Dates as yyyy-mm-dd, separated by commas. Used only for business days. Targets in your Statuses document are read as the same kind of days.</div>';
   } else if (id === 'org') {
     h += '<h1>Org Map</h1><p class="lead">Every department code in your exports and the college it belongs to today. Pages group by college using this list.</p>' +
       '<p>It loads like the other exports: a file in the exports folder whose name contains <code>' + esc((s.datasets.filter(function (d) { return d.id === 'orgmap'; })[0] || {}).file) + '</code>, with columns <code>Department Code</code>, <code>Department Name</code>, <code>College Code</code>, <code>College Name</code>. ' +
@@ -184,7 +203,7 @@ function render() {
       '<p class="help">After the first load, Data Hub › Show technical tabs › Data Quality lists any department in your exports that is not in the Org Map.</p>';
   } else if (id === 'load') {
     h += '<h1>Load</h1><p class="lead">Reads every export, writes the data tabs and their formulas, then builds the summaries, checks and dashboard formulas.</p>' +
-      (s.sampleData ? '<div class="note warn">This replaces the sample data, including its service-level history and log.</div>' : '') +
+      (s.sampleData ? '<div class="note warn">This replaces the sample data, including its status history and log.</div>' : '') +
       '<p>A large expenditure export can take 20–40 minutes. The load carries on by itself in the background; you can close this window and the Sheet.</p>' +
       '<p><button type="button" class="btn" id="loadBtn">Load all exports now</button></p>' +
       '<div class="progress" aria-hidden="true"><div id="pbar"></div></div><p class="help" id="ptext"></p>' +
@@ -255,6 +274,23 @@ function wire(id) {
     };
     if (scan) showScan();
   }
+  if (id === 'rules') {
+    var t2 = null, show = function () {
+      $('idLenBox').style.display = $('idChoice').value === 'len' ? '' : 'none';
+      clearTimeout(t2);
+      t2 = setTimeout(function () {
+        var r = idRule();
+        call('previewIds', [r.idParts, r.idLength], function (p) {
+          if (!$('idPreview')) return;
+          $('idPreview').innerHTML = !p.total ? 'A preview with your own IDs appears here once your Submissions export is in the exports folder.' :
+            '<table><thead><tr><th scope="col">Your ID</th><th scope="col">Base number</th></tr></thead><tbody>' + p.examples.map(function (x) { return '<tr><td>' + esc(x.id) + '</td><td>' + esc(x.base) + '</td></tr>'; }).join('') + '</tbody></table>' +
+            esc(p.total + ' IDs share ' + p.bases + ' base numbers.' + (p.largest ? ' The most on one: ' + p.largest.n + ' on ' + p.largest.base + '.' : '')) +
+            (p.largest && p.largest.n > 40 ? ' <strong style="color:#882255">That is a lot for one award. Check the choice above.</strong>' : '');
+        });
+      }, 250);
+    };
+    $('idChoice').onchange = show; $('idLen').oninput = show; show();
+  }
   if (id === 'load') {
     $('loadBtn').onclick = function () {
       $('loadBtn').disabled = true;
@@ -312,13 +348,19 @@ function datasetValues() {
   });
 }
 
+function idRule() {
+  var c = $('idChoice').value;
+  return c === 'len' ? { idParts: 1, idLength: Math.max(1, +$('idLen').value || 7) } : { idParts: +c, idLength: 0 };
+}
+
 /** Values of the current step's fields, for saving. */
 function collect() {
   var id = STEPS[step].id, v = {}, ds = [];
   var pick = function (k) { var el = $(k); if (el) v[k] = el.value; };
   if (id === 'brand') ['institutionName', 'officeName', 'contact', 'logoUrl', 'brandColor', 'accentColor', 'currentYearColor'].forEach(pick);
-  if (id === 'fiscal') { var c = document.querySelector('input[name=fy]:checked'); if (c) v.fyStartMonth = c.value; pick('firstFiscalYear'); pick('yearsShown'); }
+  if (id === 'fiscal') { var c = document.querySelector('input[name=fy]:checked'); if (c) v.fyStartMonth = c.value; pick('firstFiscalYear'); pick('yearsShown'); pick('asOf'); }
   if (id === 'data') { pick('dataFolder'); ds = datasetValues(); }
+  if (id === 'rules') { var ir = idRule(), bd = document.querySelector('input[name=bd]:checked'); v.idParts = ir.idParts; v.idLength = ir.idLength; if (bd) v.businessDays = bd.value; pick('holidays'); pick('historyFile'); }
   if (id === 'schedule') pick('refreshHour');
   if (id === 'dashboard') { pick('dashboardUrl'); pick('assistantUrl'); }
   return { v: v, ds: ds };

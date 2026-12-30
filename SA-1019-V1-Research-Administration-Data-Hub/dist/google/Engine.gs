@@ -29,17 +29,32 @@ Engine.util = (function () {
   /** A file name or file-name text for matching: lower case, with spaces, underscores and hyphens treated alike. */
   function nameKey(v) { return text(v).toLowerCase().replace(/[\s_\-]+/g, ' '); }
 
-  /** Parse a number from text such as "$1,234.50", "(200)" or "1.2E+3". Returns null when not a number. */
+  /**
+   * Parse a number from text such as "$1,234.50", "(200)", "$(200.00)", "-$5" or "1.2E+3". Accounting formats write
+   * a credit as "$(4,220.00)" and zero as "$ -". Returns null when it is not a number.
+   */
   function num(v) {
     if (typeof v === 'number') return isFinite(v) ? v : null;
     var s = text(v);
     if (!s) return null;
-    var neg = /^\(.*\)$/.test(s);
+    if (/^-?\s*\$\s*-+$/.test(s)) return 0;
+    var neg = /^[-$\s]*\(.*\)$/.test(s);
     s = s.replace(/[()$,\s]/g, '');
     if (s === '' || s === '-') return null;
     var n = Number(s);
     if (!isFinite(n)) return null;
-    return neg ? -n : n;
+    return neg ? -Math.abs(n) : n;
+  }
+
+  /** A spreadsheet error left in an export by a lookup (#N/A, #REF! and so on). */
+  function isError(v) { return /^#(N\/A|REF!|VALUE!|NAME\?|DIV\/0!|NUM!|NULL!|ERROR!)$/i.test(text(v)); }
+
+  /** The date in a file name ("Awards_06-30-2026.csv", "Awards 2026-06-30.csv"), or null. */
+  function nameDate(name) {
+    var s = text(name), m;
+    if ((m = /(?:^|\D)(20\d{2})[-_. ](\d{1,2})[-_. ](\d{1,2})(?!\d)/.exec(s))) return mk(+m[1], +m[2] - 1, +m[3]);
+    if ((m = /(?:^|\D)(\d{1,2})[-_. ](\d{1,2})[-_. ](20\d{2})(?!\d)/.exec(s))) return mk(+m[3], +m[1] - 1, +m[2]);
+    return null;
   }
 
   /**
@@ -87,18 +102,37 @@ Engine.util = (function () {
     return Math.round((y - x) / 86400000);
   }
 
+  /** A date with its time of day, from a Date, "2026-01-31 14:05", "1/31/2026 2:05 PM" or a spreadsheet serial; or null. */
+  function dateTime(v) {
+    if (Object.prototype.toString.call(v) === '[object Date]') return isNaN(v.getTime()) || v.getFullYear() < 1900 ? null : new Date(v.getTime());
+    var d = date(v);
+    if (!d) return null;
+    var mins = 0, secs = 0;
+    if (typeof v === 'number') { secs = Math.round((v - Math.floor(v)) * 86400); }
+    else {
+      var m = /[T ](\d{1,2}):(\d{2})(?::(\d{2}))?(?:\.\d+)?\s*([AaPp])?/.exec(text(v));
+      if (m) {
+        var h = +m[1];
+        if (m[4]) h = h % 12 + (/p/i.test(m[4]) ? 12 : 0);
+        mins = h * 60 + +m[2]; secs = +(m[3] || 0);
+      }
+    }
+    return new Date(d.getFullYear(), d.getMonth(), d.getDate(), 0, mins, secs);
+  }
+
   /** Business days from a to b, not counting a, counting b; weekends and holidays (yyyy-mm-dd strings) skipped. */
   function businessDaysBetween(a, b, holidays) {
     var set = {};
     (holidays || []).forEach(function (h) { var d = date(h); if (d) set[iso(d)] = true; });
     var sign = 1, from = a, to = b;
     if (daysBetween(a, b) < 0) { sign = -1; from = b; to = a; }
-    var n = 0, d = new Date(from.getFullYear(), from.getMonth(), from.getDate() + 1);
-    while (daysBetween(d, to) >= 0) {
-      var w = d.getDay();
-      if (w !== 0 && w !== 6 && !set[iso(d)]) n++;
-      d = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1);
-    }
+    // Whole weeks have five weekdays; count the days left over, then take off the holidays that fall on weekdays.
+    var total = daysBetween(from, to), n = Math.floor(total / 7) * 5, start = from.getDay();
+    for (var i = 1; i <= total % 7; i++) { var w = (start + i) % 7; if (w !== 0 && w !== 6) n++; }
+    Object.keys(set).forEach(function (k) {
+      var h = date(k), wd = h.getDay();
+      if (wd !== 0 && wd !== 6 && daysBetween(from, h) > 0 && daysBetween(h, to) >= 0) n--;
+    });
     return sign * n;
   }
 
@@ -115,11 +149,19 @@ Engine.util = (function () {
     return a.length % 2 ? a[h] : (a[h - 1] + a[h]) / 2;
   }
 
-  /** The "base" of an identifier: text before the first "-" or "." (4015732-SP01 → 4015732). */
-  function baseId(v) {
-    var s = text(v);
-    var m = /^[^-.]+/.exec(s);
-    return m ? m[0] : s;
+  /**
+   * The base number of an identifier. Systems number their records differently, so Settings says how:
+   *   parts = 1  4015732-SP01 → 4015732 (InfoEd, Kuali); parts = 2  26-0001-P0001 → 26-0001 (Cayuse); parts = 0  the whole ID;
+   *   length > 0 the first characters, whatever they are. Parts are separated by "-" or ".".
+   */
+  var ID_RULE = { parts: 1, length: 0 };
+  function setIdRule(parts, length) { ID_RULE = { parts: Math.max(0, Math.min(3, Math.round(Number(parts)) || 0)), length: Math.max(0, Math.round(Number(length)) || 0) }; }
+  function baseId(v, rule) {
+    var s = text(v), r = rule || ID_RULE;
+    if (r.length > 0) return s.slice(0, r.length);
+    if (!r.parts) return s;
+    for (var i = 0, n = 0; i < s.length; i++) if ((s.charAt(i) === '-' || s.charAt(i) === '.') && ++n === r.parts) return s.slice(0, i) || s;
+    return s;
   }
 
   /** Column letter for a 1-based column number. */
@@ -134,10 +176,16 @@ Engine.util = (function () {
     return /^[A-Za-z_][A-Za-z0-9_]*$/.test(name) ? name : "'" + String(name).replace(/'/g, "''") + "'";
   }
 
+  /** Is a value on a Settings list? A whole entry, or containing an entry of five or more letters (as the ON_LIST formulas do). */
+  function onList(v, list) {
+    var s = text(v).toLowerCase();
+    return !!s && (list || []).some(function (x) { var t = text(x).toLowerCase(); return t && (s === t || (t.length > 4 && s.indexOf(t) >= 0)); });
+  }
+
   function clone(o) { return JSON.parse(JSON.stringify(o)); }
 
-  return { text: text, key: key, nameKey: nameKey, num: num, date: date, daysBetween: daysBetween, businessDaysBetween: businessDaysBetween,
-    iso: iso, median: median, baseId: baseId, colLetter: colLetter, sheetRef: sheetRef, clone: clone };
+  return { text: text, key: key, nameKey: nameKey, num: num, isError: isError, nameDate: nameDate, date: date, dateTime: dateTime, setIdRule: setIdRule, daysBetween: daysBetween, businessDaysBetween: businessDaysBetween,
+    iso: iso, median: median, baseId: baseId, colLetter: colLetter, sheetRef: sheetRef, onList: onList, clone: clone };
 })();
 
 
@@ -172,27 +220,31 @@ Engine.settings = (function () {
 
     { id: 'fyStartMonth', name: 'Fiscal year starts in', type: 'month', def: 7, group: 'Fiscal year', options: [7, 10, 1],
       help: 'July (July 1 – June 30), October (October 1 – September 30) or January (January 1 – December 31).' },
-    { id: 'firstFiscalYear', name: 'First fiscal year to load', type: 'number', def: 2021, group: 'Fiscal year',
-      help: 'Rows from earlier fiscal years are skipped on load. Five years are shown; extra years help comparisons.' },
+    { id: 'firstFiscalYear', name: 'First fiscal year to load', type: 'firstyear', def: 'Auto', group: 'Fiscal year',
+      help: 'Auto = one year before the years shown, moving on by itself each fiscal year. Or type a year such as 2021. Earlier submissions are skipped.' },
     { id: 'yearsShown', name: 'Fiscal years shown', type: 'number', def: 5, group: 'Fiscal year',
       help: 'The current year and the years before it, oldest first.' },
+    { id: 'asOf', name: 'As-of date', type: 'asof', def: 'Today', group: 'Fiscal year',
+      help: 'Today, or a fixed date such as 2026-06-30 to check the Data Hub against a report from that day. Active awards, ending soon, pace and service levels use it.' },
+    { id: 'loadHistory', name: 'Load earlier award history', type: 'yesno', def: 'Yes', group: 'Fiscal year',
+      help: 'Yes = awards and expenditures from before the first fiscal year are loaded too, so each award\'s budget, spending, sponsor and PI are complete. They are never charted by year.' },
 
     { id: 'researchProgramTypes', name: 'Research program types', type: 'list', def: 'Research-Basic, Research-Applied, Research-Development', group: 'Counting rules',
       help: 'Program types grouped as Research (the HERD Survey grouping). Separate with commas.' },
-    { id: 'ncTypes', name: 'No-cost extension types', type: 'list', def: 'No Cost Extension, No-Cost Extension, NCE', group: 'Counting rules',
-      help: 'Award types that are no-cost extensions. They are left out of counts, medians and size brackets.' },
-    { id: 'newAwardTypes', name: 'New award types', type: 'list', def: 'Initial, New', group: 'Counting rules',
-      help: 'Award types that are the first increment of a new award (for the "New awards" count).' },
     { id: 'faCategories', name: 'Indirect cost categories', type: 'list', def: 'Facilities and Administration, F&A, Indirect Costs', group: 'Counting rules',
       help: 'Expenditure categories that are indirect (F&A) costs. Every other category is direct.' },
     { id: 'costShareText', name: 'Cost share fund text', type: 'text', def: 'Cost Share', group: 'Counting rules',
       help: 'When projects have no Cost Share column, a fund whose description contains this text is cost share.' },
     { id: 'closedProjectStatuses', name: 'Closed project statuses', type: 'list', def: 'Closed', group: 'Counting rules',
-      help: 'Project statuses that mean closed after the final invoice. An award is closed when all its non-cost-share projects are.' },
+      help: 'Used with a Projects export: project statuses that mean closed after the final invoice. An award is closed when all its non-cost-share projects are.' },
     { id: 'cancelledProjectStatuses', name: 'Canceled project statuses', aliases: ['Cancelled project statuses'], type: 'list', def: 'Cancelled, Canceled', group: 'Counting rules',
       help: 'Canceled projects are ignored when deciding whether an award is closed.' },
-    { id: 'joinOnBase', name: 'Join on base numbers', type: 'yesno', def: 'Yes', group: 'Counting rules',
-      help: 'Match identifiers on the text before the first "-" or "." (4015732-SP01 matches 4015732).' },
+    { id: 'idParts', name: 'Parts in a base number', type: 'number', def: 1, group: 'Counting rules', options: [1, 2, 3, 0],
+      help: 'How many parts of a proposal ID, separated by "-" or ".", make up the number that its supplements and continuations share. 1: 4015732-01 belongs to 4015732 (InfoEd, Kuali). 2: 26-0001-P0001 belongs to 26-0001 (Cayuse). 0: the whole ID. An ID with its own line on the ID List always stays separate.' },
+    { id: 'idLength', name: 'Characters in a base number', type: 'number', def: 0, group: 'Counting rules',
+      help: 'Only when IDs have no separators: how many characters at the start make up the base number. 0 = use the parts above.' },
+    { id: 'sameIds', name: 'Award numbers can equal proposal IDs', type: 'yesno', def: 'No', group: 'Counting rules',
+      help: 'Yes when your two systems use the same number for the same award. Used after the ID List, to link spending to awards when there is no Projects export.' },
 
     { id: 'endingSoonDays', name: 'Ending soon windows (days)', type: 'list', def: '30, 60, 90', group: 'Portfolio health',
       help: 'Windows for the awards-ending-soon tiles and table.' },
@@ -202,7 +254,7 @@ Engine.settings = (function () {
       help: 'Unspent or overspent amounts smaller than this are ignored.' },
 
     { id: 'businessDays', name: 'Count business days', type: 'yesno', def: 'No', group: 'Service levels',
-      help: 'No = calendar days (default). Yes = weekdays only, skipping the holiday list.' },
+      help: 'No = calendar days (default). Yes = weekdays only, skipping the holiday list. Applies to every service level.' },
     { id: 'holidays', name: 'Holiday list', type: 'list', def: '', group: 'Service levels',
       help: 'Dates (yyyy-mm-dd) skipped when counting business days. Separate with commas.' },
     { id: 'agingBuckets', name: 'Aging buckets (days)', type: 'list', def: '15, 30, 60', group: 'Service levels',
@@ -210,6 +262,12 @@ Engine.settings = (function () {
 
     { id: 'dataFolder', name: 'Exports folder', type: 'url', def: '', group: 'Data',
       help: 'The Drive folder (link or ID) holding the exports. Each dataset can name its own folder below.' },
+    { id: 'file_idlist', name: 'ID List file name contains', type: 'text', def: 'ID List', allowBlank: true, group: 'Data', dataset: 'idlist',
+      help: 'The newest file in the exports folder whose name contains this text is loaded as ID List. Leave blank if you do not use it.' },
+    { id: 'folder_idlist', name: 'ID List folder', type: 'url', def: '', group: 'Data', dataset: 'idlist',
+      help: 'Optional: a different Drive folder for ID List. Blank = the exports folder.' },
+    { id: 'preset_idlist', name: 'ID List preset', type: 'text', def: 'id-list', group: 'Data', dataset: 'idlist',
+      help: 'Which column names to expect. "Custom" = use "Your column name" on the Data Dictionary only.' },
     { id: 'file_awards', name: 'Awards file name contains', type: 'text', def: 'Award', allowBlank: true, group: 'Data', dataset: 'awards',
       help: 'The newest file in the exports folder whose name contains this text is loaded as Awards.' },
     { id: 'folder_awards', name: 'Awards folder', type: 'url', def: '', group: 'Data', dataset: 'awards',
@@ -240,17 +298,35 @@ Engine.settings = (function () {
       help: 'Optional: a different Drive folder for Org Map. Blank = the exports folder.' },
     { id: 'preset_orgmap', name: 'Org Map preset', type: 'text', def: 'org-map', group: 'Data', dataset: 'orgmap',
       help: 'Which column names to expect. "Custom" = use "Your column name" on the Data Dictionary only.' },
+    { id: 'tab_orgmap', name: 'Org Map tab', type: 'text', def: 'Department', allowBlank: true, group: 'Data', dataset: 'orgmap',
+      help: 'When the Org Map file is a spreadsheet with several tabs, the name of the tab to read. The first tab is used if there is none with this name.' },
+    { id: 'collegeLevel', name: 'College level in the hierarchy', type: 'number', def: 4, group: 'Data', dataset: 'orgmap',
+      help: 'Only when the Org Map file is an indented hierarchy: the level that is the college or division, counting the top as 1.' },
     { id: 'file_funds', name: 'Fund List file name contains', type: 'text', def: 'Fund', allowBlank: true, group: 'Data', dataset: 'funds',
       help: 'The newest file in the exports folder whose name contains this text is loaded as Fund List. Leave blank if you do not use it.' },
     { id: 'folder_funds', name: 'Fund List folder', type: 'url', def: '', group: 'Data', dataset: 'funds',
       help: 'Optional: a different Drive folder for Fund List. Blank = the exports folder.' },
     { id: 'preset_funds', name: 'Fund List preset', type: 'text', def: 'fund-list', group: 'Data', dataset: 'funds',
       help: 'Which column names to expect. "Custom" = use "Your column name" on the Data Dictionary only.' },
-    { id: 'file_status', name: 'Status file name contains', type: 'text', def: 'Status', allowBlank: true, group: 'Data', dataset: 'status',
-      help: 'The newest file in the exports folder whose name contains this text is loaded as Status. Leave blank if you do not use it.' },
-    { id: 'folder_status', name: 'Status folder', type: 'url', def: '', group: 'Data', dataset: 'status',
-      help: 'Optional: a different Drive folder for Status. Blank = the exports folder.' },
-    { id: 'preset_status', name: 'Status preset', type: 'text', def: 'infoed-status', group: 'Data', dataset: 'status',
+    { id: 'file_statuses', name: 'Statuses file name contains', type: 'text', def: 'Statuses', allowBlank: true, group: 'Data', dataset: 'statuses',
+      help: 'The newest file in the exports folder whose name contains this text is loaded as Statuses, Workflows and Types (one spreadsheet with three tabs). It decides what counts.' },
+    { id: 'folder_statuses', name: 'Statuses folder', type: 'url', def: '', group: 'Data', dataset: 'statuses',
+      help: 'Optional: a different Drive folder for Statuses. Blank = the exports folder.' },
+    { id: 'preset_statuses', name: 'Statuses preset', type: 'text', def: 'statuses', group: 'Data', dataset: 'statuses',
+      help: 'Which column names to expect. "Custom" = use "Your column name" on the Data Dictionary only.' },
+    { id: 'file_history', name: 'Status History file name contains', type: 'text', def: 'Status History', allowBlank: true, group: 'Data', dataset: 'history',
+      help: 'The newest file in the exports folder whose name contains this text is loaded as Status History. Leave blank if you do not use it.' },
+    { id: 'folder_history', name: 'Status History folder', type: 'url', def: '', group: 'Data', dataset: 'history',
+      help: 'Optional: a different Drive folder for Status History. Blank = the exports folder.' },
+    { id: 'preset_history', name: 'Status History preset', type: 'text', def: 'status-history', group: 'Data', dataset: 'history',
+      help: 'Which column names to expect. "Custom" = use "Your column name" on the Data Dictionary only.' },
+    { id: 'historyFile', name: 'Status History file holds', type: 'text', def: 'Full history', group: 'Data', dataset: 'history', options: ['Full history', 'Current status only'],
+      help: '"Full history" = every status each record has had; each file replaces the last. "Current status only" = one row per record; the Data Hub adds each change it sees, so the history builds up from the first load.' },
+    { id: 'file_costshare', name: 'Cost Share file name contains', type: 'text', def: 'Cost Share', allowBlank: true, group: 'Data', dataset: 'costshare',
+      help: 'The newest file in the exports folder whose name contains this text is loaded as Cost Share. Leave blank if you do not use it.' },
+    { id: 'folder_costshare', name: 'Cost Share folder', type: 'url', def: '', group: 'Data', dataset: 'costshare',
+      help: 'Optional: a different Drive folder for Cost Share. Blank = the exports folder.' },
+    { id: 'preset_costshare', name: 'Cost Share preset', type: 'text', def: 'oracle-cost-share', group: 'Data', dataset: 'costshare',
       help: 'Which column names to expect. "Custom" = use "Your column name" on the Data Dictionary only.' },
     { id: 'dashboardYear', name: 'Dashboard fiscal year', type: 'text', def: 'Current', group: 'Dashboard',
       help: '"Current" follows the latest data. A year such as 2026 pins the dashboard to that year.' },
@@ -275,7 +351,7 @@ Engine.settings = (function () {
 
   function coerce(d, raw) {
     var s = U.text(raw);
-    if (s === '') return d.allowBlank ? '' : defaultValue(d);
+    if (s === '') return d.allowBlank ? (d.type === 'list' ? [] : '') : defaultValue(d);
     switch (d.type) {
       case 'number': { var n = U.num(s); return n === null ? defaultValue(d) : n; }
       case 'month': {
@@ -288,6 +364,8 @@ Engine.settings = (function () {
         return mn >= 1 && mn <= 12 ? mn : defaultValue(d);
       }
       case 'yesno': return /^(y|yes|true|1)$/i.test(s);
+      case 'firstyear': { var fy = U.num(s); return fy !== null && fy > 1900 ? fy : 'Auto'; }
+      case 'asof': return U.date(raw) || U.date(s) || ''; // '' = today
       case 'list': return s.split(/\s*[,;\n]\s*/).map(U.text).filter(Boolean);
       case 'color': { var c = Engine.colors.parse(s); return typeof c === 'string' ? c : (d.allowBlank ? '' : defaultValue(d)); }
       default: return s;
@@ -296,6 +374,7 @@ Engine.settings = (function () {
 
   function defaultValue(d) {
     if (d.type === 'yesno') return /^y/i.test(d.def);
+    if (d.type === 'asof') return '';
     if (d.type === 'list') return U.text(d.def) ? String(d.def).split(/\s*,\s*/) : [];
     return d.def;
   }
@@ -315,6 +394,19 @@ Engine.settings = (function () {
       } else if (U.text(r[0]) && U.key(r[0]) !== 'setting') extra[U.text(r[0])] = r[1];
     });
     out.extra = extra;
+    // The Statuses document is one spreadsheet with three tabs, so its other two tabs come from the same file.
+    Engine.model.DATASETS.forEach(function (d) {
+      if (!d.from) return;
+      ['file_', 'folder_'].forEach(function (k) { out[k + d.id] = out[k + d.from]; });
+      out['preset_' + d.id] = d.id;
+    });
+    Engine.model.DATASETS.forEach(function (d) { if (d.fileTab) out['tab_' + d.id] = d.fileTab; });
+    out.joinOnBase = out.idParts > 0 || out.idLength > 0;
+    U.setIdRule(out.idParts, out.idLength);
+    out.historyCurrentOnly = /current/i.test(out.historyFile);
+    // "Auto" becomes a year here, so everything else can treat the first fiscal year as a number.
+    out.firstFiscalYearAuto = out.firstFiscalYear === 'Auto';
+    if (out.firstFiscalYearAuto) out.firstFiscalYear = Engine.fiscal.year(out.asOf || new Date(), out.fyStartMonth) - out.yearsShown;
     return out;
   }
 
@@ -489,27 +581,37 @@ Engine.model = (function () {
 
   /** kind: transactions | reference | snapshot. */
   var DATASETS = [
+    { id: 'idlist', tab: 'ID List', kind: 'reference', grain: 'One row per proposal and award number', key: 'Award ID', optional: true,
+      description: 'Optional. Which proposal each financial-system award number belongs to, when neither system\'s export says so.' },
     { id: 'awards', tab: 'Awards', kind: 'transactions', grain: 'One row per award increment', date: 'Award Date', amount: 'Amount',
       description: 'Award increments from the proposal system (for example InfoEd). Counts are increments.' },
     { id: 'submissions', tab: 'Submissions', kind: 'transactions', grain: 'One row per proposal submission', date: 'Submission Date', amount: 'Amount',
       description: 'Proposal submissions from the proposal system.' },
     { id: 'expenditures', tab: 'Expenditures', kind: 'transactions', grain: 'One row per project × cost category × month', date: 'Period', amount: 'Amount',
       description: 'Spending on sponsored projects from the financial system (for example Oracle PPM).' },
-    { id: 'projects', tab: 'Projects', kind: 'reference', grain: 'One row per financial-system project', key: 'Project Number',
-      description: 'Projects and the award each belongs to. One award can have many projects.' },
+    { id: 'projects', tab: 'Projects', kind: 'reference', grain: 'One row per financial-system project', key: 'Project Number', derivable: true,
+      description: 'Projects and the award each belongs to. One award can have many projects. With no Projects export, it is built from Expenditures, the ID List and each award\'s status.' },
     { id: 'orgmap', tab: 'Org Map', kind: 'reference', grain: 'One row per department', key: 'Department Code',
       description: 'Departments and the college each belongs to today.' },
     { id: 'funds', tab: 'Fund List', kind: 'reference', grain: 'One row per fund', key: 'Fund Code', optional: true,
       description: 'Optional. Fund descriptions, used to tell which projects are cost share when projects have no Cost Share column.' },
-    { id: 'status', tab: 'Status', kind: 'snapshot', grain: 'One row per record: its current status and the date it was set', key: 'Record ID', optional: true,
-      description: 'Optional. The proposal system\'s current-status report, loaded each morning for service levels.' }
+    { id: 'statuses', tab: 'Statuses', kind: 'reference', grain: 'One row per status or sub-status', key: 'System status', fileTab: 'Statuses',
+      description: 'From your Statuses document: what each status means, whether it counts, whether the award is open and whether the proposal was won.' },
+    { id: 'types', tab: 'Types', kind: 'reference', grain: 'One row per submission or award type', key: 'System type', from: 'statuses', fileTab: 'Types',
+      description: 'From your Statuses document: which submission and award types count.' },
+    { id: 'wfsteps', tab: 'Workflows', kind: 'reference', grain: 'One row per workflow step', key: 'System status', from: 'statuses', fileTab: 'Workflows', optional: true,
+      description: 'From your Statuses document: the steps of each workflow, who has the record, and the target days.' },
+    { id: 'history', tab: 'Status History', kind: 'history', grain: 'One row per status a record has had', key: 'Proposal ID', optional: true, derivable: true,
+      description: 'Every status each proposal or award has had, with dates. The only source of a record\'s status. With no export, the Data Hub starts its own from the statuses in Awards and Submissions.' },
+    { id: 'costshare', tab: 'Cost Share', kind: 'transactions', grain: 'One row per project × cost category × month', date: 'Period', amount: 'Amount', optional: true,
+      description: 'Optional. Institutional cost share spending, in its own file. Never added to sponsored spending.' }
   ];
 
   /** Helper to declare a field. */
   function f(name, type, opts) {
     var o = opts || {};
     return { name: name, type: type, required: !!o.req, calc: !!o.formula, formula: o.formula || '', description: o.d || '',
-      key: o.key || '', joins: o.joins || '', assistant: o.ai === false ? 'No' : 'Yes', note: o.note || '' };
+      fill: !!o.fill, key: o.key || '', joins: o.joins || '', assistant: o.ai === false ? 'No' : 'Yes', note: o.note || '' };
   }
 
   // Shared formula pieces ------------------------------------------------------------------
@@ -519,9 +621,19 @@ Engine.model = (function () {
   var FM = function (dateField) {
     return '=IF([[' + dateField + ']]="","",MOD(MONTH([[' + dateField + ']])-<<fyStartMonth>>+12,12)+1)';
   };
-  var KEY = function (idField) {
-    return '=IF([[' + idField + ']]="","",IF(<<joinOnBase>>="Yes",LEFT([[' + idField + ']],MIN(FIND("-",[[' + idField + ']]&"-"),FIND(".",[[' + idField + ']]&"."))-1),[[' + idField + ']]&""))';
+  // The same rule as Engine.util.baseId: the first characters, or the text before the separator that ends the base number.
+  var BASE = function (idField) {
+    var id = '[[' + idField + ']]';
+    return 'IF(<<idLength>>>0,LEFT(' + id + ',<<idLength>>),IF(<<idParts>>=0,' + id + '&"",LEFT(' + id + ',FIND("|",SUBSTITUTE(SUBSTITUTE(' + id + ',".","-")&"---","-","|",<<idParts>>))-1)))';
   };
+  var KEY = function (idField) { return '=[[' + idField + ']]&""'; };
+  // A proposal with its own line on the ID List (such as 4015732.M beside 4015732) keeps its full ID.
+  var PKEY = function (idField) {
+    return '=IF([[' + idField + ']]="","",IF(ISNUMBER(MATCH([[' + idField + ']]&"",{{ID List|Proposal ID}},0)),[[' + idField + ']]&"",' + BASE(idField) + '))';
+  };
+  // A column of the Statuses or Types row that applies to this record (its rule is filled in when the data is loaded).
+  var RULE = function (tab, ruleField, column) { return 'INDEX({{' + tab + '|' + column + '}},MATCH([[' + ruleField + ']],{{' + tab + '|Rule}},0))'; };
+  var FILL = function (name, d) { return f(name, 'text', { fill: true, d: d }); };
   // Department code: the exported value itself, or its first word, or the code whose name matches.
   var DEPT = '=IF([[Department]]="","",IF(ISNUMBER(MATCH([[Department]]&"",{{Org Map|Department Code}},0)),[[Department]]&"",' +
     'IF(ISNUMBER(MATCH(LEFT([[Department]],FIND(" ",[[Department]]&" ")-1),{{Org Map|Department Code}},0)),LEFT([[Department]],FIND(" ",[[Department]]&" ")-1),' +
@@ -535,7 +647,7 @@ Engine.model = (function () {
       f('Award ID', 'text', { d: 'The financial system\'s award number, if the proposal system stores it. Otherwise it comes from Projects.', joins: 'Projects, Expenditures' }),
       f('Increment Number', 'number', { d: 'The increment\'s sequence number, if exported.' }),
       f('Title', 'text', { d: 'Project title.' }),
-      f('Status', 'text', { d: 'Current proposal status.' }),
+      f('Status', 'text', { d: 'Current status. From Status History; the export\'s own column is used only until there is one.' }),
       f('Sponsor', 'text', { req: true, d: 'Direct sponsor (who pays the institution).' }),
       f('Prime Sponsor', 'text', { d: 'Originating sponsor when the award is a flow-through.' }),
       f('Funding Source', 'text', { d: 'Federal, federal flow-through, state, private and so on.' }),
@@ -548,19 +660,26 @@ Engine.model = (function () {
       f('Start Date', 'date', { d: 'Start of the increment\'s period of performance.' }),
       f('End Date', 'date', { d: 'End of the increment\'s period of performance.' }),
       f('Amount', 'number', { req: true, d: 'Total sponsor costs awarded in the increment (direct + indirect).' }),
-      f('Proposal Key', 'text', { formula: KEY('Proposal ID'), d: 'Proposal ID used for matching (base number when "Join on base numbers" is Yes).' }),
+      f('Status Date', 'date', { d: 'Date the current status was set. From Status History.' }),
+      f('Sub-status', 'text', { d: 'Current sub-status. From Status History.' }),
+      FILL('Status Rule', 'The Statuses row that applies to the current status.'),
+      FILL('Type Rule', 'The Types row in effect on the award date.'),
+      f('Proposal Key', 'text', { formula: PKEY('Proposal ID'), d: 'Proposal ID used for matching (base number when "Join on base numbers" is Yes, unless the ID has its own line on the ID List).' }),
       f('Fiscal Year', 'number', { formula: FY('Award Date'), d: 'Fiscal year of the award date, named by the year it ends.' }),
       f('Fiscal Month', 'number', { formula: FM('Award Date'), d: '1 = first month of the fiscal year.' }),
       f('Department Code', 'text', { formula: DEPT, d: 'Department code found in the Org Map. NOT FOUND is listed on Data Quality.' }),
       f('College Code', 'text', { formula: COLLEGE, d: 'College of the department today (from the Org Map).' }),
       f('Research Group', 'text', { formula: RESEARCH, d: 'Research (Basic + Applied + Development, as in the HERD Survey), or the program type.' }),
-      f('Is NCE', 'text', { formula: '=IF(ISNUMBER(MATCH([[Award Type]],<<ncTypes>>,0)),"Yes","No")', d: 'Yes for no-cost extensions, which are left out of counts, medians and size brackets.' }),
-      f('Is New', 'text', { formula: '=IF(ISNUMBER(MATCH([[Award Type]],<<newAwardTypes>>,0)),"Yes","No")', d: 'Yes for the first increment of a new award.' })
+      f('Type Category', 'text', { formula: '=IF([[Type Rule]]="","Not defined",' + RULE('Types', 'Type Rule', 'Category') + ')', d: 'What the award type is, from the Types tab.' }),
+      f('Is NCE', 'text', { formula: '=IF([[Type Category]]="No-cost extension","Yes","No")', d: 'Yes for no-cost extensions.' }),
+      f('Is Counted', 'text', { formula: '=IF([[Type Rule]]="","Not defined",' + RULE('Types', 'Type Rule', 'Counts') + ')', d: 'From the Types tab. "Not defined" = the type is missing there, so the row is not counted.' }),
+      f('Include Dollars', 'text', { formula: '=IF([[Type Rule]]="","Not defined",' + RULE('Types', 'Type Rule', 'Include dollars') + ')', d: 'From the Types tab: whether the amount is part of award dollars.' }),
+      f('Is New', 'text', { formula: '=IF(AND([[Is Counted]]="Yes",[[Type Category]]="Original"),"Yes","No")', d: 'Yes for the first increment of a new award.' })
     ],
     submissions: [
       f('Proposal ID', 'text', { req: true, key: 'Submission', joins: 'Awards' }),
       f('Title', 'text', {}),
-      f('Status', 'text', { d: 'Current proposal status.' }),
+      f('Status', 'text', { d: 'Current status. From Status History; the export\'s own column is used only until there is one.' }),
       f('Sponsor', 'text', { req: true }),
       f('Prime Sponsor', 'text', {}),
       f('Funding Source', 'text', {}),
@@ -573,14 +692,29 @@ Engine.model = (function () {
       f('Start Date', 'date', {}),
       f('End Date', 'date', {}),
       f('Amount', 'number', { req: true, d: 'Total sponsor costs requested.' }),
-      f('Proposal Key', 'text', { formula: KEY('Proposal ID') }),
+      f('Status Date', 'date', { d: 'Date the current status was set. From Status History.' }),
+      f('Action Number', 'text', { d: 'Optional. The increment or action number, which ties a submission to its own statuses.' }),
+      f('Sub-status', 'text', { d: 'Current sub-status. From Status History.' }),
+      FILL('Status Rule', 'The Statuses row for this submission\'s own latest status, as in effect on the submission date.'),
+      FILL('Outcome Rule', 'The Statuses row that decided this submission (won, not won or left out). Blank = undecided.'),
+      FILL('Type Rule', 'The Types row in effect on the submission date.'),
+      FILL('Status Matched By', 'How this submission was tied to its statuses: Action number, Date, or Latest status of the record.'),
+      f('Proposal Key', 'text', { formula: PKEY('Proposal ID') }),
       f('Fiscal Year', 'number', { formula: FY('Submission Date') }),
       f('Fiscal Month', 'number', { formula: FM('Submission Date') }),
       f('Department Code', 'text', { formula: DEPT }),
       f('College Code', 'text', { formula: COLLEGE }),
       f('Research Group', 'text', { formula: RESEARCH }),
+      f('Is Counted', 'text', { formula: '=IF(OR([[Type Rule]]="",[[Status Rule]]=""),"Not defined",IF(' + RULE('Statuses', 'Status Rule', 'Counts as submitted') + '<>"Yes","No",' + RULE('Types', 'Type Rule', 'Counts') + '))',
+        d: 'Yes when both its status and its type count. "Separately" = a pre-proposal. "Not defined" = its status or type is missing from the Statuses document.' }),
+      f('Include Dollars', 'text', { formula: '=IF(OR([[Is Counted]]="Yes",[[Is Counted]]="Separately"),' + RULE('Types', 'Type Rule', 'Include dollars') + ',[[Is Counted]])', d: 'From the Types tab: whether the amount is part of the dollars requested.' }),
+      f('Is Original', 'text', { formula: '=IF([[Is Counted]]<>"Yes","No",IF(' + RULE('Types', 'Type Rule', 'Include in days to award') + '="Yes","Yes","No"))',
+        d: 'Yes for counted submissions whose type is part of the median days to award (supplements usually are not).' }),
+      f('Outcome', 'text', { formula: '=IF([[Is Counted]]="Not defined","Not defined",IF([[Outcome Rule]]="","Undecided",' + RULE('Statuses', 'Outcome Rule', 'Outcome') + '))',
+        d: 'Won, Not won, Leave out or Undecided, from the last status that decided this submission.' }),
+      f('Decided', 'text', { formula: '=IF(OR([[Outcome]]="Won",[[Outcome]]="Not won"),"Yes","No")', d: 'Yes once the submission is won or not won. The success rate uses only these.' }),
       f('Was Awarded', 'text', { formula: '=IF([[Proposal Key]]="","",IF(COUNTIF({{Awards|Proposal Key}},[[Proposal Key]])>0,"Yes","No"))',
-        d: 'Yes when the same proposal later has an award. Used for the success rate.' }),
+        d: 'Yes when the same proposal has an award in Awards. Used for the days to award.' }),
       f('Days to Award', 'number', { formula: '=IF([[Was Awarded]]<>"Yes","",IFERROR(MINIFS({{Awards|Award Date}},{{Awards|Proposal Key}},[[Proposal Key]])-[[Submission Date]],""))',
         d: 'Days from submission to the first award date of the same proposal.' })
     ],
@@ -623,11 +757,68 @@ Engine.model = (function () {
       f('End Date', 'date', {}),
       f('Close Date', 'date', {}),
       f('Project Key', 'text', { formula: KEY('Project Number') }),
-      f('Proposal Key', 'text', { formula: '=IF([[Proposal ID]]<>"",' + KEY('Proposal ID').slice(1) + ',IFERROR(INDEX({{Awards|Proposal Key}},MATCH([[Award ID]],{{Awards|Award ID}},0)),' + NF + '))',
+      f('Proposal Key', 'text', { formula: '=IF([[Proposal ID]]<>"",' + PKEY('Proposal ID').slice(1) + ',IFERROR(INDEX({{Awards|Proposal Key}},MATCH([[Award ID]],{{Awards|Award ID}},0)),' + NF + '))',
         d: 'The award this project belongs to.' }),
       f('Is Cost Share', 'text', { formula: '=IF([[Cost Share]]<>"",IF(OR([[Cost Share]]="Yes",[[Cost Share]]="Y",[[Cost Share]]=TRUE),"Yes","No"),' +
         'IF([[Fund Code]]="","No",IFERROR(INDEX({{Fund List|Is Cost Share}},MATCH([[Fund Code]]&"",{{Fund List|Fund Code}},0)),"No")))' }),
       f('Is Closed', 'text', { formula: '=IF(ISNUMBER(MATCH([[Project Status]],<<closedProjectStatuses>>,0)),"Yes",IF(ISNUMBER(MATCH([[Project Status]],<<cancelledProjectStatuses>>,0)),"Canceled","No"))' })
+    ],
+    idlist: [
+      f('Proposal ID', 'text', { req: true, joins: 'Awards, Submissions' }),
+      f('Award ID', 'text', { req: true, key: 'Award', joins: 'Expenditures' })
+    ],
+    statuses: [
+      f('System status', 'text', { req: true, key: 'Status', d: 'Exactly as your system exports it.' }),
+      f('System sub-status', 'text', { d: 'Blank on the row for the status itself.' }),
+      f('Dashboard status', 'text', { d: 'The name the dashboard shows. Blank = the system status.' }),
+      f('Dashboard sub-status', 'text', {}),
+      f('Meaning', 'text', {}),
+      f('Stage', 'text', {}),
+      f('Counts as submitted', 'text', { req: true, d: 'Yes or No.' }),
+      f('Award state', 'text', { req: true, d: 'None, Pending, Open or Closed.' }),
+      f('Outcome', 'text', { req: true, d: 'Undecided, Won, Not won or Leave out.' }),
+      f('In use', 'text', {}),
+      f('Effective from', 'date', { d: 'Blank = always. Records dated before this keep the earlier row.' }),
+      f('Effective to', 'date', { d: 'Blank = still in effect.' }),
+      f('Notes', 'text', {}),
+      FILL('Rule', 'The name records use to point at this row.')
+    ],
+    types: [
+      f('Record', 'text', { req: true, d: 'Submission or Award.' }),
+      f('System type', 'text', { req: true, key: 'Type', d: 'Exactly as exported. "(blank)" = no type.' }),
+      f('Category', 'text', { req: true }),
+      f('Counts', 'text', { req: true, d: 'Yes, No or Separately (pre-proposals).' }),
+      f('Include dollars', 'text', { req: true }),
+      f('Include in days to award', 'text', {}),
+      f('Effective from', 'date', {}),
+      f('Effective to', 'date', {}),
+      f('Notes', 'text', {}),
+      FILL('Rule', 'The name records use to point at this row.')
+    ],
+    wfsteps: [
+      f('Workflow', 'text', { req: true }),
+      f('Step', 'text', {}),
+      f('System status', 'text', { req: true }),
+      f('System sub-status', 'text', {}),
+      f('Team', 'text', {}),
+      f('Clock', 'text', { req: true, d: 'Running, On hold or Stopped.' }),
+      f('Waiting on', 'text', {}),
+      f('Target days', 'number', {}),
+      f('Next steps', 'text', {}),
+      f('Ends the workflow', 'text', { req: true }),
+      f('Effective from', 'date', {}),
+      f('Effective to', 'date', {}),
+      f('Notes', 'text', {})
+    ],
+    history: [
+      f('Proposal ID', 'text', { req: true, key: 'Record', joins: 'Awards, Submissions' }),
+      f('Action Number', 'text', { d: 'The increment or action the status belongs to. Blank = matched by date.' }),
+      f('Action Type', 'text', { d: 'Supplement, continuation, no-cost extension and so on.' }),
+      f('Status', 'text', { req: true }),
+      f('Sub-status', 'text', {}),
+      f('Status Date', 'datetime', { req: true, d: 'When the record entered the status, with the time if there is one.' }),
+      f('Sequence', 'number', { d: 'Order of the statuses, for ones set at the same time.' }),
+      FILL('Source', 'Blank = from the export. Otherwise when the Data Hub first saw the status.')
     ],
     orgmap: [
       f('Department Code', 'text', { req: true, key: 'Department' }),
@@ -639,14 +830,11 @@ Engine.model = (function () {
       f('Fund Code', 'text', { req: true, key: 'Fund' }),
       f('Fund Description', 'text', { req: true }),
       f('Is Cost Share', 'text', { formula: '=IF(ISNUMBER(SEARCH(<<costShareText>>,[[Fund Description]])),"Yes","No")' })
-    ],
-    status: [
-      f('Record ID', 'text', { req: true, key: 'Record', d: 'The proposal or award record number (same as Proposal ID).' }),
-      f('Workflow', 'text', { d: 'Optional. Which workflow the record is in, if exported. Otherwise the Workflows table decides from the status.' }),
-      f('Status', 'text', { req: true, d: 'Current status, exactly as exported.' }),
-      f('Status Date', 'date', { req: true, d: 'Date the current status was set.' })
     ]
   };
+
+  // Cost Share has the same columns as Expenditures; every row is cost share.
+  FIELDS.costshare = FIELDS.expenditures.filter(function (x) { return x.name !== 'Is Cost Share'; });
 
   function dataset(id) {
     for (var i = 0; i < DATASETS.length; i++) if (DATASETS[i].id === id || DATASETS[i].tab === id) return DATASETS[i];
@@ -657,7 +845,7 @@ Engine.model = (function () {
   function sourceFields(id) { return fields(id).filter(function (x) { return !x.calc; }); }
   function calcFields(id) { return fields(id).filter(function (x) { return x.calc; }); }
 
-  return { DATASETS: DATASETS, FIELDS: FIELDS, dataset: dataset, fields: fields, sourceFields: sourceFields, calcFields: calcFields };
+  return { BASE: BASE, DATASETS: DATASETS, FIELDS: FIELDS, dataset: dataset, fields: fields, sourceFields: sourceFields, calcFields: calcFields };
 })();
 
 
@@ -691,12 +879,13 @@ Engine.presets = (function () {
         'Department': ['Associated Department - Proposal Primary', 'Department', 'Lead Department'],
         'PI': ['Contact PI Full Name (PT Awarded)', 'PI Full Name', 'PI Name', 'Principal Investigator'],
         'Program Type': ['Program Type'],
-        'Instrument Type': ['Instrument Type'],
+        'Instrument Type': ['Instrument Type', 'Contract Type'],
         'Award Type': ['Award Increment Award Type', 'Award Type'],
-        'Award Date': ['Awarded Increment Award Date', 'Award Date'],
+        'Award Date': ['Awarded Increment Award Date', 'Award Increment Award Date', 'Award Date'],
         'Start Date': ['Award Increment Start Date', 'Start Date'],
         'End Date': ['Award Increment End Date', 'End Date'],
-        'Amount': ['Award Increment Total Sponsor Costs', 'Total Sponsor Costs', 'Amount']
+        'Amount': ['Award Increment Total Sponsor Costs', 'Total Sponsor Costs', 'Amount'],
+        'Status Date': ['Current Proposal Status Date', 'Status Date']
       }
     },
     {
@@ -714,15 +903,30 @@ Engine.presets = (function () {
         'Program Type': ['Program Type'],
         'Instrument Type': ['Instrument Type'],
         'Submission Type': ['Submission Type', 'Proposal Type'],
-        'Submission Date': ['Requested Increment Processed Date', 'Submission Date', 'Submitted Date'],
+        'Action Number': ['Action Number', 'Increment Number', 'Requested Increment Number'],
+        'Submission Date': ['Requested Increment Processed Date', 'Submission Processed Date', 'Submission Date', 'Submitted Date'],
         'Start Date': ['Requested Increment Period Start Date', 'Start Date'],
         'End Date': ['Requested Increment Period End Date', 'End Date'],
-        'Amount': ['Requested Increment Total Sponsor Costs', 'Total Sponsor Costs', 'Amount Requested', 'Amount']
+        'Amount': ['Requested Increment Total Sponsor Costs', 'Requested Increment Amount', 'Total Sponsor Costs', 'Amount Requested', 'Amount'],
+        'Status Date': ['Current Proposal Status Date', 'Status Date']
       }
     },
     {
       id: 'oracle-expenditures', dataset: 'expenditures', system: 'Oracle PPM', label: 'Oracle PPM expenditures',
       note: 'One row per project × expenditure category × accounting period.',
+      map: {
+        'Project Number': ['Project Number', 'Project'],
+        'Award ID': ['Award Number', 'Award'],
+        'Department': ['Expenditure Org Code', 'Expenditure Organization', 'Organization'],
+        'Fund Code': ['Fund Code', 'Fund'],
+        'Cost Category': ['Expenditure Category', 'Cost Category'],
+        'Period': ['Period', 'Accounting Period', 'GL Period'],
+        'Amount': ['Amount', 'Burdened Cost', 'Expenditure Amount']
+      }
+    },
+    {
+      id: 'oracle-cost-share', dataset: 'costshare', system: 'Oracle PPM', label: 'Oracle PPM cost share',
+      note: 'Cost share only. One row per project × expenditure category × accounting period.',
       map: {
         'Project Number': ['Project Number', 'Project'],
         'Award ID': ['Award Number', 'Award'],
@@ -752,22 +956,31 @@ Engine.presets = (function () {
       }
     },
     {
-      id: 'infoed-status', dataset: 'status', system: 'InfoEd', label: 'InfoEd current-status report',
-      note: 'One row per record (or per increment) with the current status and the date it was set.',
-      map: {
-        'Record ID': ['Institution Number', 'Proposal Number', 'Record ID'],
-        'Workflow': ['Workflow'],
-        'Status': ['Current Proposal Status', 'Status'],
-        'Status Date': ['Status Date', 'Current Status Date', { after: 'Current Proposal Status' }]
-      }
-    },
-    {
       id: 'org-map', dataset: 'orgmap', system: 'Any', label: 'Department and college list',
       map: {
         'Department Code': ['Department Code', 'Dept Code', 'Org Code'],
         'Department Name': ['Department Name', 'Dept Name', 'Department'],
         'College Code': ['College Code'],
         'College Name': ['College Name', 'College']
+      }
+    },
+    {
+      id: 'id-list', dataset: 'idlist', system: 'Any', label: 'Proposal and award number list',
+      map: { 'Proposal ID': ['Proposal ID', 'Proposal Number', 'Institution Number'], 'Award ID': ['Award Number', 'Award ID', 'Oracle Award Number'] }
+    },
+    { id: 'statuses', dataset: 'statuses', system: 'Any', label: 'Statuses document (Statuses tab)', map: { 'System status': ['System status', 'Status'], 'System sub-status': ['System sub-status', 'Sub-status'] } },
+    { id: 'types', dataset: 'types', system: 'Any', label: 'Statuses document (Types tab)', map: { 'System type': ['System type', 'Type'] } },
+    { id: 'wfsteps', dataset: 'wfsteps', system: 'Any', label: 'Statuses document (Workflows tab)', map: { 'System status': ['System status', 'Status'], 'System sub-status': ['System sub-status', 'Sub-status'] } },
+    {
+      id: 'status-history', dataset: 'history', system: 'Any', label: 'Status History (one row per status)',
+      map: {
+        'Proposal ID': ['Proposal ID', 'Institution Number', 'Proposal Number', 'Record ID', 'Award ID'],
+        'Action Number': ['Action Number', 'Increment Number', 'Amendment Number', 'Modification Number'],
+        'Action Type': ['Action Type', 'Award Type', 'Increment Type'],
+        'Status': ['Status', 'Proposal Status', 'Current Proposal Status'],
+        'Sub-status': ['Sub-status', 'Substatus', 'Status Detail'],
+        'Status Date': ['Status Date', 'Proposal Status Date', 'Current Proposal Status Date', 'Status Changed Date', { after: 'Current Proposal Status' }],
+        'Sequence': ['Sequence', 'Sequence Number', 'Status Order']
       }
     },
     {
@@ -825,6 +1038,99 @@ Engine.presets = (function () {
   }
 
   return { PRESETS: PRESETS, byId: byId, forDataset: forDataset, resolve: resolve, detect: detect };
+})();
+
+
+// ---- 45_files.js ----
+/**
+ * Which export file belongs to which dataset, and which one is newest.
+ *
+ * A file belongs to the dataset whose "file name contains" text it matches; when several match ("Award Projects.csv"
+ * contains both "Award" and "Project"), the longest text wins. The newest file is the one with the latest date in its
+ * name ("Awards_06-30-2026.csv"), so re-saving an old export never makes it current. A file with no date in its name
+ * is dated by when it was last changed.
+ */
+Engine.files = (function () {
+  var U = Engine.util;
+
+  function textFor(id, settings) { return U.nameKey(settings['file_' + id]); }
+
+  /** files: [{ name, updated (Date), folder (optional) }]. Files that belong to a dataset. */
+  function matching(id, files, settings) {
+    var text = textFor(id, settings);
+    if (!text) return [];
+    var folder = function (x) { return U.text(settings['folder_' + x]); };
+    return files.filter(function (f) {
+      var n = U.nameKey(f.name);
+      if (n.indexOf(text) < 0) return false;
+      return !Engine.model.DATASETS.some(function (d) {
+        var t = textFor(d.id, settings);
+        // A cost share file is never taken for sponsored spending, whatever else its name says ("Cost Share Expenditures.csv").
+        if (id === 'costshare' && d.id === 'expenditures') return false;
+        return d.id !== id && (t.length > text.length || (id === 'expenditures' && d.id === 'costshare' && t)) && n.indexOf(t) >= 0 && folder(d.id) === folder(id);
+      });
+    });
+  }
+
+  function stamp(f) {
+    var d = U.nameDate(f.name), up = f.updated ? new Date(f.updated).getTime() : 0;
+    return { day: d ? d.getTime() : up, up: up };
+  }
+
+  function newest(files) {
+    var best = null, bs = null;
+    files.forEach(function (f) {
+      var s = stamp(f);
+      if (!best || s.day > bs.day || (s.day === bs.day && s.up > bs.up)) { best = f; bs = s; }
+    });
+    return best;
+  }
+
+  return { matching: matching, newest: newest };
+})();
+
+/**
+ * An indented hierarchy (each level one column further right, the description in the last column) turned into the
+ * Org Map's four columns. Departments are the entries with nothing under them.
+ */
+Engine.hierarchy = (function () {
+  var U = Engine.util;
+  var HEAD = ['Department Code', 'Department Name', 'College Code', 'College Name'];
+
+  /** rows: the whole tab, title rows included. Returns [header, ...rows], or null when it is not a hierarchy. */
+  function toOrgMap(rows, level) {
+    rows = (rows || []).filter(function (r) { return r.some(function (v) { return U.text(v) !== ''; }); }); // sheets often have blank rows below
+    if (rows.length < 5) return null;
+    var width = rows.reduce(function (m, r) { return Math.max(m, r.length); }, 0);
+    var depthOf = function (r) { for (var i = 0; i < width - 1; i++) if (U.text(r[i]) !== '') return i; return -1; };
+    // The entries: one code, further left than the description, and nothing between them.
+    var items = [], maxDepth = 0;
+    rows.forEach(function (r) {
+      var d = depthOf(r), name = U.text(r[width - 1]);
+      if (d < 0 || !name || r[width - 1] instanceof Date) return;
+      for (var i = d + 1; i < width - 1; i++) if (U.text(r[i]) !== '') return;
+      items.push({ depth: d, code: U.text(r[d]), name: name });
+      maxDepth = Math.max(maxDepth, d);
+    });
+    if (items.length < 4 || maxDepth < 2 || items.length < rows.length * 0.5) return null;
+    var top = items.findIndex(function (x) { return x.depth === 0; });
+    if (top < 0) return null;
+    items = items.slice(top);
+    var out = [HEAD.slice()], path = [], want = Math.max(1, Number(level) || 4) - 1;
+    items.forEach(function (it, k) {
+      path = path.slice(0, it.depth);
+      path[it.depth] = it;
+      var next = items[k + 1];
+      if (next && next.depth > it.depth) return; // a group
+      if (it.depth === 0) return;
+      var up = path.filter(function (x, i) { return x && i < it.depth; });
+      var college = path[want] && want < it.depth ? path[want] : up[up.length - 1];
+      out.push([it.code, it.name, college.code, college.name]);
+    });
+    return out.length > 1 ? out : null;
+  }
+
+  return { toOrgMap: toOrgMap, HEAD: HEAD };
 })();
 
 
@@ -983,7 +1289,7 @@ Engine.dictionary = (function () {
       out[ds.id].fields.push({
         name: name, type: normType(U.text(r[c.type])) || (base ? base.type : 'text'), calc: calc, formula: calc ? (formula || (base ? base.formula : '')) : '',
         yours: yours, required: base ? base.required : /^y/i.test(U.text(r[c.req])), description: U.text(r[c.desc]) || (base ? base.description : ''),
-        assistant: c.ai >= 0 ? (U.text(r[c.ai]) || 'Yes') : 'Yes', custom: !base
+        fill: !!(base && base.fill), assistant: c.ai >= 0 ? (U.text(r[c.ai]) || 'Yes') : 'Yes', custom: !base
       });
     }
     // Standard fields missing from the tab are added back, so a deleted row never breaks a formula.
@@ -992,7 +1298,7 @@ Engine.dictionary = (function () {
       out[ds.id].fields.forEach(function (x) { have[x.name] = true; });
       M.fields(ds.id).forEach(function (fd) {
         if (!have[fd.name]) out[ds.id].fields.push({ name: fd.name, type: fd.type, calc: fd.calc, formula: fd.formula, yours: [],
-          required: fd.required, description: fd.description, assistant: fd.assistant, custom: false, restored: true });
+          required: fd.required, description: fd.description, fill: fd.fill, assistant: fd.assistant, custom: false, restored: true });
       });
       // Source fields first (the order they are loaded), then calculated fields in dependency order.
       var src = out[ds.id].fields.filter(function (x) { return !x.calc; });
@@ -1006,6 +1312,7 @@ Engine.dictionary = (function () {
   function normType(t) {
     t = String(t || '').toLowerCase();
     if (!t) return '';
+    if (/date ?time|date and time/.test(t)) return 'datetime';
     if (/date/.test(t)) return 'date';
     if (/money|number|amount|currency|dollar|numeric|integer|decimal/.test(t)) return 'number';
     return 'text';
@@ -1054,6 +1361,14 @@ Engine.dictionary = (function () {
 Engine.load = (function () {
   var U = Engine.util, F = Engine.fiscal;
 
+  /** Column names to look for: the Data Dictionary's, then the chosen preset's (so new preset names work in older copies). */
+  function namesFor(id, config, settings) {
+    var names = Engine.dictionary.names(config, id), p = Engine.presets.byId(settings['preset_' + id]), out = {};
+    Object.keys(names).forEach(function (k) { out[k] = names[k].slice(); });
+    if (p) Object.keys(p.map).forEach(function (k) { out[k] = (out[k] || []).concat(p.map[k]); });
+    return out;
+  }
+
   /**
    * headers: export header row; rows: export data rows (arrays).
    * config: Engine.dictionary.parse(...); settings: Engine.settings.parse(...).
@@ -1064,7 +1379,12 @@ Engine.load = (function () {
     var ds = Engine.model.dataset(datasetId);
     var fields = config.datasets[ds.id].fields;
     var src = fields.filter(function (x) { return !x.calc; });
-    var res = Engine.presets.resolve(ds.id, headers, Engine.dictionary.names(config, ds.id), src);
+    if (ds.id === 'orgmap') {
+      // An indented hierarchy is turned into the four Org Map columns first.
+      var tree = Engine.hierarchy.toOrgMap([headers].concat(rows), settings.collegeLevel);
+      if (tree) { headers = tree[0]; rows = tree.slice(1); }
+    }
+    var res = Engine.presets.resolve(ds.id, headers, namesFor(ds.id, config, settings), src);
     var problems = [];
     if (res.missing.length) {
       problems.push({ level: 'FAIL', message: 'Required column' + (res.missing.length > 1 ? 's' : '') + ' not found: ' + res.missing.join(', ') +
@@ -1073,7 +1393,8 @@ Engine.load = (function () {
     }
     var header = fields.map(function (x) { return x.name; });
     var out = [];
-    var stats = { read: 0, kept: 0, blank: 0, beforeFirstYear: 0, badDate: 0, badNumber: 0 };
+    var stats = { read: 0, kept: 0, blank: 0, beforeFirstYear: 0, badDate: 0, badNumber: 0, errors: 0 };
+    var history = settings.loadHistory && (ds.id === 'awards' || ds.id === 'expenditures' || ds.id === 'costshare');
     var dateField = ds.date;
     var bad = { date: {}, number: {} };
     for (var i = 0; i < rows.length; i++) {
@@ -1085,11 +1406,13 @@ Engine.load = (function () {
       for (var j = 0; j < fields.length; j++) {
         var fd = fields[j];
         if (fd.calc) { o[j] = ''; continue; }
+        if (fd.fill) { o[j] = ''; continue; } // filled in by Engine.status
         var ci = res.cols[fd.name];
         var raw = ci === undefined ? '' : r[ci];
+        if (U.isError(raw)) { stats.errors++; raw = ''; }
         var v;
-        if (fd.type === 'date') {
-          v = U.date(raw);
+        if (fd.type === 'date' || fd.type === 'datetime') {
+          v = fd.type === 'date' ? U.date(raw) : U.dateTime(raw);
           if (v === null) { if (U.text(raw) !== '' && !/^0*2-12-02|^0002/.test(U.text(raw))) { stats.badDate++; bad.date[fd.name] = (bad.date[fd.name] || 0) + 1; } v = ''; }
         } else if (fd.type === 'number') {
           v = U.num(raw);
@@ -1099,13 +1422,14 @@ Engine.load = (function () {
         }
         o[j] = v;
         if (dateField && fd.name === dateField && v instanceof Date) {
-          if (F.year(v, settings.fyStartMonth) < settings.firstFiscalYear) skip = true;
+          if (!history && F.year(v, settings.fyStartMonth) < settings.firstFiscalYear) skip = true;
         }
       }
       if (skip) { stats.beforeFirstYear++; continue; }
       out.push(o);
     }
     stats.kept = out.length;
+    if (stats.errors) problems.push({ level: 'REVIEW', message: stats.errors + ' cell(s) hold a spreadsheet error such as #N/A; they were left blank.' });
     Object.keys(bad.date).forEach(function (k) {
       problems.push({ level: 'REVIEW', message: bad.date[k] + ' row(s) have a "' + k + '" that is not a date; it was left blank.' });
     });
@@ -1140,6 +1464,483 @@ Engine.load = (function () {
   }
 
   return { prepare: prepare, calcFormulas: calcFormulas, latestDate: latestDate };
+})();
+
+
+// ---- 65_link.js ----
+/**
+ * Linking the financial system to the proposal system when neither export carries the other's number.
+ *
+ * The ID List says which proposal each award number belongs to. When the two systems use the same number for newer
+ * awards (Settings › "Award numbers can equal proposal IDs"), a number that is not on the list is looked for in Awards.
+ * The list always comes first. An award number that leads to no award stays unlinked, so Checks and Data Quality show it.
+ */
+Engine.link = (function () {
+  var U = Engine.util;
+
+  /** Read a prepared or loaded ID List: { byAward: { award: proposal }, own: { 'proposal IDs with "-" or "."': true } }. */
+  function index(header, rows) {
+    var out = { byAward: {}, own: {} };
+    var p = (header || []).indexOf('Proposal ID'), a = (header || []).indexOf('Award ID');
+    if (p < 0 || a < 0) return out;
+    (rows || []).forEach(function (r) {
+      var pid = U.text(r[p]), aid = U.text(r[a]);
+      if (!pid) return;
+      if (U.baseId(pid) !== pid) out.own[pid] = true;
+      if (aid && !(aid in out.byAward)) out.byAward[aid] = pid;
+    });
+    return out;
+  }
+
+  /** A finder: award number → proposal ID in Awards, or ''. */
+  function finder(awards, ids, settings) {
+    var known = {}, base = {}, byAward = {};
+    var p = awards.header.indexOf('Proposal ID'), a = awards.header.indexOf('Award ID');
+    awards.rows.forEach(function (r) {
+      var pid = U.text(r[p]);
+      if (!pid) return;
+      known[pid] = true;
+      if (!ids.own[pid]) base[U.baseId(pid)] = true;
+      var aid = a >= 0 ? U.text(r[a]) : '';
+      if (aid && !(aid in byAward)) byAward[aid] = pid;
+    });
+    var ok = function (id) { return known[id] ? id : settings.joinOnBase && base[id] ? id : ''; };
+    return function (award) {
+      var x = U.text(award), b = settings.joinOnBase ? U.baseId(x) : x;
+      if (!x) return '';
+      var listed = ids.byAward[x] || ids.byAward[b];
+      if (listed) return ok(listed);
+      if (byAward[x] || byAward[b]) return byAward[x] || byAward[b];
+      return settings.sameIds ? ok(x) || ok(b) : '';
+    };
+  }
+
+  /**
+   * A Projects dataset worked out from the others, in the same shape as Engine.load.prepare returns: one row per project,
+   * its award, the proposal the award belongs to, and that proposal's current status as the project status.
+   */
+  function projects(expenditures, awards, ids, config, settings, R) {
+    var fields = config.datasets.projects.fields, header = fields.map(function (f) { return f.name; });
+    var ec = function (n) { return expenditures.header.indexOf(n); }, ac = function (n) { return awards.header.indexOf(n); };
+    var find = finder(awards, ids, settings), latest = {};
+    Engine.summaries.awardKeys(awards.header, awards.rows, Object.assign({}, settings, { ownIds: ids.own })).forEach(function (k) { latest[k.key] = awards.rows[k.row - 2]; });
+    var span = {};
+    awards.rows.forEach(function (r) {
+      var id = U.text(r[ac('Proposal ID')]), s = r[ac('Start Date')], e = r[ac('End Date')], x = span[id] = span[id] || {};
+      if (s && (!x.s || s < x.s)) x.s = s;
+      if (e && (!x.e || e > x.e)) x.e = e;
+    });
+    var seen = {}, rows = [], unlinked = 0;
+    expenditures.rows.forEach(function (r, i) {
+      var pn = U.text(r[ec('Project Number')]);
+      if (!pn) return;
+      var aid = U.text(r[ec('Award ID')]);
+      if (seen[pn]) { if (aid && !seen[pn].aid) seen[pn].aid = aid; return; }
+      // A project seen only in the Cost Share file is a cost share project.
+      seen[pn] = { cs: expenditures.costShareFrom !== undefined && i >= expenditures.costShareFrom, pn: pn, aid: aid, fund: U.text(r[ec('Fund Code')]), dept: U.text(r[ec('Department')]) };
+    });
+    Object.keys(seen).forEach(function (pn) {
+      var x = seen[pn], pid = find(x.aid), key = pid && (ids.own[pid] || !settings.joinOnBase ? pid : U.baseId(pid));
+      var a = key ? latest[key] : null, g = function (n) { return a && ac(n) >= 0 ? a[ac(n)] : ''; }, sp = span[pid] || {};
+      if (!pid) unlinked++;
+      // The Statuses document says which statuses close an award; the project then reads "Closed" whatever the status is called.
+      var state = a && R ? R.status(g('Status'), g('Sub-status'), settings.asOf || new Date()) : null, closed = state && state.state === 'Closed';
+      var v = { 'Cost Share': x.cs ? 'Yes' : '', 'Project Number': pn, 'Award ID': x.aid, 'Proposal ID': pid, 'Title': g('Title'), 'Project Status': !pid ? 'Not linked' : closed ? 'Closed' : state && settings.closedProjectStatuses.indexOf(g('Status')) >= 0 ? 'Open: ' + g('Status') : g('Status') || 'No status',
+        'Department': x.dept, 'Fund Code': x.fund, 'PI': g('PI'), 'Start Date': sp.s || '', 'End Date': sp.e || '' };
+      rows.push(header.map(function (h, i) { return fields[i].calc ? '' : v[h] === undefined ? '' : v[h]; }));
+    });
+    var problems = unlinked ? [{ level: 'REVIEW', message: unlinked + ' project(s) belong to an award that is not in Awards (Data Quality lists those with spending).' }] : [];
+    return { header: header, rows: rows, stats: { read: rows.length, kept: rows.length, unlinked: unlinked }, problems: problems, used: {} };
+  }
+
+  /** A Projects export without proposal IDs: fill the blank ones from the ID List. */
+  function fillProjects(prepared, awards, ids, settings) {
+    var p = prepared.header.indexOf('Proposal ID'), a = prepared.header.indexOf('Award ID');
+    if (p < 0 || a < 0) return prepared;
+    var find = finder(awards, ids, settings);
+    prepared.rows.forEach(function (r) { if (!U.text(r[p])) r[p] = find(r[a]); });
+    return prepared;
+  }
+
+  /**
+   * Today's status of every record, from the status columns of Awards and Submissions. Used only until there is a Status
+   * History export. Awards wins when both have the record. Returns [{ id, status, sub, date }].
+   */
+  function statusReport(awards, submissions) {
+    var by = {}, order = [];
+    [[submissions, 'Submission Date'], [awards, 'Award Date']].forEach(function (x) {
+      var t = x[0];
+      if (!t || !t.header) return;
+      var c = function (n) { return t.header.indexOf(n); };
+      if (c('Status') < 0) return;
+      var latest = {};
+      t.rows.forEach(function (r) {
+        var id = U.text(r[c('Proposal ID')]), st = U.text(r[c('Status')]);
+        if (!id || !st) return;
+        var when = U.date(r[c(x[1])]), w = when ? when.getTime() : 0;
+        if (latest[id] !== undefined && w < latest[id]) return;
+        latest[id] = w;
+        if (!by[id]) order.push(id);
+        by[id] = { id: id, status: st, sub: c('Sub-status') >= 0 ? U.text(r[c('Sub-status')]) : '', date: (c('Status Date') >= 0 && U.date(r[c('Status Date')])) || '' };
+      });
+    });
+    return order.map(function (id) { return by[id]; });
+  }
+
+  /** The spending rows Projects is worked out from: sponsored spending, then cost share. */
+  function spending(expenditures, costShare) {
+    if (!costShare || !costShare.rows.length) return expenditures;
+    var at = expenditures.header.map(function (h) { return costShare.header.indexOf(h); });
+    return { header: expenditures.header, rows: expenditures.rows.concat(costShare.rows.map(function (r) { return at.map(function (i) { return i < 0 ? '' : r[i]; }); })), costShareFrom: expenditures.rows.length };
+  }
+
+  /** The Org Map with the hand-typed additions: departments the file does not have. additions: [header, ...rows]. */
+  function addDepartments(prepared, additions) {
+    if (!additions || additions.length < 2) return prepared;
+    var h = additions[0].map(U.key), have = {}, c = prepared.header.indexOf('Department Code');
+    prepared.rows.forEach(function (r) { have[U.text(r[c])] = true; });
+    additions.slice(1).forEach(function (r) {
+      var row = prepared.header.map(function (n) { var i = h.indexOf(U.key(n)); return i < 0 ? '' : U.text(r[i]); });
+      if (!row[c] || have[row[c]]) return;
+      have[row[c]] = true;
+      prepared.rows.push(row);
+    });
+    prepared.stats.kept = prepared.rows.length;
+    return prepared;
+  }
+
+  return { index: index, finder: finder, projects: projects, fillProjects: fillProjects, statusReport: statusReport, spending: spending, addDepartments: addDepartments };
+})();
+
+
+// ---- 66_status.js ----
+/**
+ * Statuses: what each status and type means, and which of a record's statuses applies.
+ *
+ * Two sources, kept apart:
+ *   the Statuses document   definitions, kept by hand (tabs Statuses, Types and Workflows)
+ *   Status History          every status each record has had, with dates (exported, or built up by the Data Hub)
+ * Status History is the only source of a record's status. The Statuses document is the only source of what counts.
+ *
+ * When Awards and Submissions are loaded, each row is given the name ("Rule") of the Statuses and Types rows that apply to
+ * it, as in effect on its award or submission date. The formulas look the answer up there, so a person can follow it, and
+ * a rule that changes from a date leaves earlier records as they were.
+ */
+Engine.status = (function () {
+  var U = Engine.util;
+  var FOREVER = 8.64e15;
+  var CHOICES = {
+    statuses: { 'Counts as submitted': ['Yes', 'No'], 'Award state': ['None', 'Pending', 'Open', 'Closed'], 'Outcome': ['Undecided', 'Won', 'Not won', 'Leave out'] },
+    types: { 'Record': ['Submission', 'Award'], 'Counts': ['Yes', 'No', 'Separately'], 'Include dollars': ['Yes', 'No'], 'Include in days to award': ['Yes', 'No'],
+      'Category': ['Original', 'Resubmission', 'Renewal', 'Supplement', 'Continuation', 'Pre-proposal', 'No-cost extension', 'Correction', 'Other'] },
+    wfsteps: { 'Clock': ['Running', 'On hold', 'Stopped'], 'Ends the workflow': ['Yes', 'No'] }
+  };
+  /** Columns a sub-status row takes from its status row when they are left blank. */
+  var INHERIT = ['Dashboard status', 'Stage', 'Counts as submitted', 'Award state', 'Outcome'];
+
+  function cols(p) { var h = p.header; return function (n) { return h.indexOf(n); }; }
+  function low(v) { return U.text(v).toLowerCase(); }
+  /** Statuses and types match on their text, ignoring capitals, extra spaces and a trailing "*". */
+  function nameKey(v) { return low(v).replace(/\s+/g, ' ').replace(/\s*\*+$/, ''); }
+  function span(r, c) {
+    var f = U.date(r[c('Effective from')]), t = U.date(r[c('Effective to')]);
+    return { from: f ? f.getTime() : -FOREVER, to: t ? t.getTime() + 86399999 : FOREVER, f: f, t: t };
+  }
+  function overlap(a, b) { return a.from <= b.to && b.from <= a.to; }
+
+  /**
+   * Check and complete the three tabs of the Statuses document, in place.
+   * docs: { statuses, types, wfsteps } as Engine.load.prepare returns them.
+   * Returns [{ level, message }]: a FAIL means the document must not be used.
+   */
+  function complete(docs) {
+    var out = [], fail = function (m) { out.push({ level: 'FAIL', message: m }); }, review = function (m) { out.push({ level: 'REVIEW', message: m }); };
+    ['statuses', 'types', 'wfsteps'].forEach(function (id) {
+      var p = docs[id];
+      if (!p) return;
+      var c = cols(p), tab = Engine.model.dataset(id).tab;
+      Object.keys(CHOICES[id]).forEach(function (n) {
+        var ok = CHOICES[id][n], bad = {};
+        p.rows.forEach(function (r) {
+          var v = low(r[c(n)]);
+          if (!v) return;
+          var m = ok.filter(function (x) { return x.toLowerCase() === v; })[0];
+          if (m) r[c(n)] = m; else bad[U.text(r[c(n)])] = true;
+        });
+        if (Object.keys(bad).length) fail(tab + ': "' + n + '" must be ' + ok.join(', ') + '. Found: ' + Object.keys(bad).slice(0, 5).join(', ') + '.');
+      });
+      p.rows.forEach(function (r) { var s = span(r, c); if (s.from > s.to) fail(tab + ': "Effective from" is after "Effective to" for ' + U.text(r[c(id === 'types' ? 'System type' : 'System status')]) + '.'); });
+    });
+    // Statuses: one rule per status and sub-status at a time; sub-status rows borrow from their status.
+    var S = docs.statuses, c = cols(S), main = {}, seen = {}, names = {};
+    if (!S.rows.length) fail('The Statuses tab has no rows.');
+    S.rows.forEach(function (r) { if (!U.text(r[c('System sub-status')])) (main[nameKey(r[c('System status')])] = main[nameKey(r[c('System status')])] || []).push(r); });
+    var dup = [], blank = [];
+    S.rows.forEach(function (r) {
+      var st = U.text(r[c('System status')]), sub = U.text(r[c('System sub-status')]), k = nameKey(st) + '\u0001' + nameKey(sub), s = span(r, c), label = st + (sub ? ' › ' + sub : '');
+      if ((seen[k] || []).some(function (x) { return overlap(x, s); })) dup.push(label);
+      (seen[k] = seen[k] || []).push(s);
+      if (sub) {
+        var up = (main[nameKey(st)] || []).filter(function (m) { return overlap(span(m, c), s); }).sort(function (a, b) { return span(b, c).from - span(a, c).from; })[0];
+        INHERIT.forEach(function (n) { if (up && !U.text(r[c(n)])) r[c(n)] = up[c(n)]; });
+      }
+      if (!U.text(r[c('Dashboard status')])) r[c('Dashboard status')] = st;
+      if (['Counts as submitted', 'Award state', 'Outcome'].some(function (n) { return !U.text(r[c(n)]); })) blank.push(label);
+      var rule = label + (s.f ? ' (from ' + U.iso(s.f) + ')' : '');
+      if (names[rule]) rule += ' (row ' + (names[rule]++ + 1) + ')'; else names[rule] = 1;
+      r[c('Rule')] = rule;
+    });
+    if (dup.length) fail('Statuses: more than one row in effect at the same time for ' + dup.slice(0, 5).join('; ') + '. End the old row with "Effective to".');
+    if (blank.length) fail('Statuses: fill in "Counts as submitted", "Award state" and "Outcome" for ' + blank.slice(0, 5).join('; ') + '.');
+    // Types.
+    var T = docs.types, t = cols(T), tseen = {}, tdup = [], tblank = [], tn = {};
+    if (!T.rows.length) fail('The Types tab has no rows.');
+    T.rows.forEach(function (r) {
+      var rec = U.text(r[t('Record')]), ty = U.text(r[t('System type')]), k = low(rec) + '\u0001' + nameKey(ty), s = span(r, t);
+      if ((tseen[k] || []).some(function (x) { return overlap(x, s); })) tdup.push(rec + ' › ' + ty);
+      (tseen[k] = tseen[k] || []).push(s);
+      if (['Record', 'Category', 'Counts', 'Include dollars'].some(function (n) { return !U.text(r[t(n)]); })) tblank.push(rec + ' › ' + ty);
+      var rule = rec + ' › ' + ty + (s.f ? ' (from ' + U.iso(s.f) + ')' : '');
+      if (tn[rule]) rule += ' (row ' + (tn[rule]++ + 1) + ')'; else tn[rule] = 1;
+      r[t('Rule')] = rule;
+    });
+    if (tdup.length) fail('Types: more than one row in effect at the same time for ' + tdup.slice(0, 5).join('; ') + '. End the old row with "Effective to".');
+    if (tblank.length) fail('Types: fill in "Category", "Counts" and "Include dollars" for ' + tblank.slice(0, 5).join('; ') + '.');
+    // Workflows: a step nobody can reach is a spelling mistake.
+    if (docs.wfsteps) {
+      var W = docs.wfsteps, w = cols(W), lost = {};
+      W.rows.forEach(function (r) { if (!seen[nameKey(r[w('System status')]) + '\u0001' + nameKey(r[w('System sub-status')])]) lost[U.text(r[w('System status')]) + (U.text(r[w('System sub-status')]) ? ' › ' + U.text(r[w('System sub-status')]) : '')] = true; });
+      if (Object.keys(lost).length) review('Workflows: not on the Statuses tab: ' + Object.keys(lost).slice(0, 5).join('; ') + '.');
+    }
+    return out;
+  }
+
+  /**
+   * The rules as lookups. statuses and types: { header, rows } (completed, or as read back from the tabs).
+   * Returns { status(name, sub, date), type(record, name, date) }; each gives the rule object or null.
+   */
+  function rules(statuses, types) {
+    var S = {}, T = {};
+    if (statuses && statuses.rows) {
+      var c = cols(statuses);
+      statuses.rows.forEach(function (r) {
+        if (!U.text(r[c('System status')])) return;
+        var s = span(r, c), k = nameKey(r[c('System status')]);
+        (S[k] = S[k] || []).push({ rule: U.text(r[c('Rule')]), sub: nameKey(r[c('System sub-status')]), from: s.from, to: s.to, dash: U.text(r[c('Dashboard status')]) || U.text(r[c('System status')]),
+          dashSub: U.text(r[c('Dashboard sub-status')]) || U.text(r[c('System sub-status')]), counts: U.text(r[c('Counts as submitted')]), state: U.text(r[c('Award state')]), outcome: U.text(r[c('Outcome')]) });
+      });
+    }
+    if (types && types.rows) {
+      var t = cols(types);
+      types.rows.forEach(function (r) {
+        if (!U.text(r[t('System type')])) return;
+        var s = span(r, t), k = low(r[t('Record')]) + '\u0001' + nameKey(r[t('System type')]);
+        (T[k] = T[k] || []).push({ rule: U.text(r[t('Rule')]), from: s.from, to: s.to, category: U.text(r[t('Category')]), counts: U.text(r[t('Counts')]) });
+      });
+    }
+    var on = function (list, when) { return list.filter(function (x) { return x.from <= when && when <= x.to; })[0] || null; };
+    var ms = function (d) { return d instanceof Date ? d.getTime() : typeof d === 'number' ? d : (d && d.getTime ? d.getTime() : Date.now()); };
+    return {
+      size: Object.keys(S).length,
+      status: function (name, sub, date) {
+        var list = S[nameKey(name)], w = ms(date), k = nameKey(sub);
+        if (!list) return null;
+        return (k && on(list.filter(function (x) { return x.sub === k; }), w)) || on(list.filter(function (x) { return !x.sub; }), w);
+      },
+      /** Is this exact status and sub-status in the document, at any date? */
+      knows: function (name, sub) { var list = S[nameKey(name)], k = nameKey(sub); return !!list && (!k || list.some(function (x) { return x.sub === k; })); },
+      type: function (record, name, date) { var list = T[low(record) + '\u0001' + (nameKey(name) || '(blank)')]; return list ? on(list, ms(date)) : null; }
+    };
+  }
+
+  /** Sort Status History by record and time, drop repeats, and number the statuses of each record in order. */
+  function tidyHistory(p) {
+    var c = cols(p), id = c('Proposal ID'), dt = c('Status Date'), sq = c('Sequence'), st = c('Status'), rows = [], noDate = 0;
+    p.rows.forEach(function (r, i) {
+      if (!U.text(r[id]) || !U.text(r[st])) return;
+      if (!r[dt]) { noDate++; return; }
+      rows.push({ r: r, i: i, id: U.text(r[id]), t: r[dt].getTime(), s: typeof r[sq] === 'number' ? r[sq] : null });
+    });
+    // A report listing the newest status first, with no sequence, has same-day statuses in reverse order.
+    var up = 0, down = 0;
+    for (var i = 1; i < rows.length; i++) if (rows[i].id === rows[i - 1].id) { if (rows[i].t > rows[i - 1].t) up++; else if (rows[i].t < rows[i - 1].t) down++; }
+    var dir = down > up ? -1 : 1, seen = {}, n = {}, out = [];
+    rows.sort(function (a, b) {
+      return a.id < b.id ? -1 : a.id > b.id ? 1 : (a.t - b.t) || (a.s !== null && b.s !== null ? a.s - b.s : 0) || dir * (a.i - b.i);
+    });
+    rows.forEach(function (x) {
+      var k = [x.id, U.text(x.r[c('Action Number')]), low(x.r[st]), low(x.r[c('Sub-status')]), x.t].join('\u0001');
+      if (seen[k]) return;
+      seen[k] = true;
+      n[x.id] = (n[x.id] || 0) + 1;
+      x.r[sq] = n[x.id];
+      out.push(x.r);
+    });
+    if (noDate) p.problems.push({ level: 'REVIEW', message: noDate + ' status(es) have no date and were left out.' });
+    p.rows = out;
+    p.stats.kept = out.length;
+    return p;
+  }
+
+  /**
+   * Status History built up by the Data Hub, for systems that can only say what the status is now.
+   * existing: the tab as it is; report: [{ id, status, sub, date, type }]; day: today or the as-of date.
+   * A status is added when it differs from the record's last one.
+   */
+  function observe(existing, report, day, fields) {
+    var header = fields.map(function (f) { return f.name; }), p = { header: header, rows: [], stats: { read: report.length, kept: 0 }, problems: [], used: {} };
+    var c = cols(p), last = {}, count = {}, added = 0;
+    (existing && existing.rows || []).forEach(function (r) {
+      var o = header.map(function (h) { var i = existing.header.indexOf(h); return i < 0 ? '' : r[i]; });
+      var id = U.text(o[c('Proposal ID')]);
+      if (!id) return;
+      o[c('Status Date')] = U.dateTime(o[c('Status Date')]) || '';
+      last[id] = o; count[id] = (count[id] || 0) + 1;
+      p.rows.push(o);
+    });
+    report.forEach(function (x) {
+      var id = U.text(x.id), prev = last[id];
+      if (!id || !U.text(x.status)) return;
+      if (prev && nameKey(prev[c('Status')]) === nameKey(x.status) && nameKey(prev[c('Sub-status')]) === nameKey(x.sub)) return;
+      var d = x.date || null, o = header.map(function () { return ''; });
+      if (prev && d && prev[c('Status Date')] && d < prev[c('Status Date')]) d = null; // an older date than the last status: use today
+      o[c('Proposal ID')] = id; o[c('Status')] = U.text(x.status); o[c('Sub-status')] = U.text(x.sub);
+      o[c('Status Date')] = d || day; o[c('Sequence')] = count[id] = (count[id] || 0) + 1;
+      o[c('Source')] = prev ? (d ? 'Added by the Data Hub' : 'Added by the Data Hub, dated when seen') : (d ? 'First status seen' : 'First status seen, dated when seen');
+      last[id] = o; added++;
+      p.rows.push(o);
+    });
+    p.stats.kept = p.rows.length; p.stats.added = added;
+    return tidyHistory(p);
+  }
+
+  /** Status History as { id: [entries, oldest first] }, up to the as-of date. */
+  function index(p, asOf) {
+    var by = {}, n = 0, end = asOf ? new Date(asOf.getFullYear(), asOf.getMonth(), asOf.getDate(), 23, 59, 59).getTime() : FOREVER;
+    if (p && p.rows && p.rows.length) {
+      var c = cols(p), g = {};
+      ['Proposal ID', 'Action Number', 'Action Type', 'Status', 'Sub-status', 'Status Date', 'Sequence', 'Source'].forEach(function (x) { g[x] = c(x); });
+      p.rows.forEach(function (r) {
+        var id = U.text(r[g['Proposal ID']]), d = U.dateTime(r[g['Status Date']]);
+        if (!id || !d || d.getTime() > end) return;
+        (by[id] = by[id] || []).push({ action: U.text(r[g['Action Number']]), type: U.text(r[g['Action Type']]).replace(/\s*\*+$/, ''), status: U.text(r[g.Status]), sub: U.text(r[g['Sub-status']]),
+          t: d.getTime(), date: d, seq: Number(r[g.Sequence]) || 0, source: g.Source >= 0 ? U.text(r[g.Source]) : '' });
+        n++;
+      });
+      Object.keys(by).forEach(function (id) { by[id].sort(function (a, b) { return (a.t - b.t) || (a.seq - b.seq); }); });
+    }
+    return { by: by, count: n, get: function (id) { return by[id] || by[U.baseId(id)] || []; } };
+  }
+
+  function day(d) { return d && d.getTime ? new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime() : null; }
+
+  /**
+   * Give every submission its status, its rules and what decided it, in place.
+   * A submission's own statuses are the ones with its action number; without one, the statuses from its date up to the
+   * record's next submission. Its outcome is the last of them that says won, not won or left out.
+   */
+  function fillSubmissions(p, hist, R) {
+    var c = cols(p), by = {}, missing = {}, noType = {}, noStatus = {};
+    p.rows.forEach(function (r) { var id = U.text(r[c('Proposal ID')]); (by[id] = by[id] || []).push(r); });
+    Object.keys(by).forEach(function (id) {
+      var all = hist.get(id), last = all[all.length - 1], group = by[id].slice();
+      var dates = group.map(function (r) { return day(r[c('Submission Date')]); }).filter(function (x) { return x !== null; }).sort(function (a, b) { return a - b; });
+      // With action numbers in the history, an action's statuses stay together: they belong to the submission in whose
+      // time the action began, and an original award always belongs to the first submission.
+      var starts = null;
+      if (all.some(function (e) { return e.action; })) {
+        starts = {};
+        all.forEach(function (e) {
+          if (!(e.action in starts)) starts[e.action] = e.t;
+          var k = e.type && (R.type('Award', e.type, e.t) || R.type('Submission', e.type, e.t));
+          if (k && k.category === 'Original') starts[e.action] = dates.length ? dates[0] : e.t;
+        });
+      }
+      group.forEach(function (r) {
+        var when = day(r[c('Submission Date')]), own = [], how = '', no = c('Action Number') >= 0 ? U.text(r[c('Action Number')]) : '';
+        var ty = R.type('Submission', r[c('Submission Type')], when === null ? undefined : when);
+        r[c('Type Rule')] = ty ? ty.rule : '';
+        if (!ty) noType[U.text(r[c('Submission Type')]) || '(blank)'] = true;
+        ['Status', 'Sub-status', 'Status Date', 'Status Rule', 'Outcome Rule', 'Status Matched By'].forEach(function (n) { r[c(n)] = ''; });
+        if (!last) { missing[id] = true; return; }
+        r[c('Status')] = last.status; r[c('Sub-status')] = last.sub; r[c('Status Date')] = U.date(last.date);
+        if (no) { own = all.filter(function (e) { return e.action === no; }); how = 'Action number'; }
+        if (!own.length && when !== null) {
+          var next = dates.filter(function (x) { return x > when; })[0], from = when === dates[0] ? -FOREVER : when;
+          var inside = function (t) { return t >= from && (next === undefined || t < next); };
+          own = all.filter(function (e) { return inside(starts ? starts[e.action] : e.t); }); how = 'Date';
+        }
+        if (!own.length) { own = [last]; how = 'Latest status of the record'; }
+        var tail = own[own.length - 1], sr = R.status(tail.status, tail.sub, when === null ? undefined : when);
+        r[c('Status Rule')] = sr ? sr.rule : '';
+        r[c('Status Matched By')] = how;
+        if (!sr) noStatus[tail.status] = true;
+        for (var i = own.length - 1; i >= 0; i--) {
+          var d = R.status(own[i].status, own[i].sub, when === null ? undefined : when);
+          if (d && d.outcome && d.outcome !== 'Undecided') { r[c('Outcome Rule')] = d.rule; break; }
+        }
+      });
+    });
+    note(p, missing, noType, noStatus, 'submission');
+    return p;
+  }
+
+  /** Give every award row the record's current status and its rules, in place. */
+  function fillAwards(p, hist, R, today) {
+    var c = cols(p), missing = {}, noType = {}, noStatus = {};
+    p.rows.forEach(function (r) {
+      var id = U.text(r[c('Proposal ID')]), all = hist.get(id), last = all[all.length - 1], ty = R.type('Award', r[c('Award Type')], day(r[c('Award Date')]) || undefined);
+      r[c('Type Rule')] = ty ? ty.rule : '';
+      if (!ty) noType[U.text(r[c('Award Type')]) || '(blank)'] = true;
+      ['Status', 'Sub-status', 'Status Date', 'Status Rule'].forEach(function (n) { r[c(n)] = ''; });
+      if (!last) { missing[id] = true; return; }
+      var sr = R.status(last.status, last.sub, today);
+      r[c('Status')] = last.status; r[c('Sub-status')] = last.sub; r[c('Status Date')] = U.date(last.date); r[c('Status Rule')] = sr ? sr.rule : '';
+      if (!sr) noStatus[last.status] = true;
+    });
+    note(p, missing, noType, noStatus, 'award');
+    return p;
+  }
+
+  function note(p, missing, noType, noStatus, what) {
+    var say = function (o, text) { var k = Object.keys(o); if (k.length) p.problems.push({ level: 'REVIEW', message: text(k.length, k.slice(0, 5).join('; ') + (k.length > 5 ? ' and ' + (k.length - 5) + ' more' : '')) }); };
+    say(missing, function (n, l) { return n + ' record(s) are not in Status History' + (what === 'submission' ? ', so they are not counted' : '') + ': ' + l + '.'; });
+    say(noType, function (n, l) { return n + ' ' + what + ' type(s) are not on the Types tab, so they are not counted: ' + l + '.'; });
+    say(noStatus, function (n, l) { return n + ' status(es) are not on the Statuses tab' + (what === 'submission' ? ', so their submissions are not counted' : '') + ': ' + l + '.'; });
+  }
+
+  /** Statuses in Status History that the Statuses document does not define: [{ status, count }]. */
+  function undefinedIn(hist, R) {
+    var o = {};
+    Object.keys(hist.by).forEach(function (id) {
+      hist.by[id].forEach(function (e) { if (!R.knows(e.status, e.sub)) { var k = e.status + (e.sub ? ' › ' + e.sub : ''); o[k] = (o[k] || 0) + 1; } });
+    });
+    return Object.keys(o).sort().map(function (k) { return { status: k, count: o[k] }; });
+  }
+
+  /**
+   * What changed in the Statuses document since it was last loaded, in words. before, after: { header, rows } per tab.
+   * A changed answer on a row that is not a new period is marked, because it changes past numbers too.
+   */
+  function changes(before, after) {
+    var out = [], past = [];
+    ['statuses', 'types'].forEach(function (id) {
+      var b = before[id], a = after[id];
+      if (!b || !a || !b.rows.length) return;
+      var watch = id === 'statuses' ? ['Counts as submitted', 'Award state', 'Outcome'] : ['Category', 'Counts', 'Include dollars', 'Include in days to award'];
+      var read = function (p) { var c = cols(p), o = {}; p.rows.forEach(function (r) { var k = U.text(r[c('Rule')]); if (k) o[k] = watch.map(function (w) { return U.text(r[c(w)]); }); }); return o; };
+      var B = read(b), A = read(a);
+      Object.keys(A).forEach(function (k) {
+        if (!B[k]) { out.push('added ' + k); return; }
+        watch.forEach(function (w, i) { if (A[k][i] !== B[k][i]) { var m = k + ': ' + w + ' was ' + (B[k][i] || 'blank') + ', now ' + (A[k][i] || 'blank'); out.push(m); past.push(m); } });
+      });
+      Object.keys(B).forEach(function (k) { if (!A[k]) out.push('removed ' + k); });
+    });
+    return { all: out, past: past };
+  }
+
+  return { CHOICES: CHOICES, nameKey: nameKey, complete: complete, rules: rules, tidyHistory: tidyHistory, observe: observe, index: index, fillSubmissions: fillSubmissions, fillAwards: fillAwards,
+    undefinedIn: undefinedIn, changes: changes };
 })();
 
 
@@ -1182,15 +1983,17 @@ Engine.summaries = (function () {
   /** Group latest increments by Proposal Key (base number when joining on base). */
   function awardKeys(header, rows, settings) {
     var k = header.indexOf('Proposal ID'), d = header.indexOf('Award Date');
-    var best = {};
+    var best = {}, own = settings.ownIds || {};
     for (var i = 0; i < rows.length; i++) {
       var id = U.text(rows[i][k]);
       if (!id) continue;
-      var key = settings.joinOnBase ? U.baseId(id) : id;
+      var key = settings.joinOnBase && !own[id] ? U.baseId(id) : id;
       var dt = rows[i][d];
-      var t = dt instanceof Date ? dt.getTime() : -Infinity;
+      var t = U.date(dt) ? U.date(dt).getTime() : -Infinity;
       var b = best[key];
-      if (!b || t >= b.t) best[key] = { t: t, row: i + 2 };
+      // The award's own rows describe it; rows of a sub-record (4015732-01) do so only when it has none of its own.
+      var exact = id === key;
+      if (!b || (exact && !b.exact) || (exact === b.exact && t >= b.t)) best[key] = { t: t, row: i + 2, exact: exact };
     }
     return Object.keys(best).sort().map(function (key) { return { key: key, row: best[key].row }; });
   }
@@ -1200,6 +2003,7 @@ Engine.summaries = (function () {
     var A = function (f) { return L.range('Awards', f); };
     var P = function (f) { return L.range('Projects', f); };
     var E = function (f) { return L.range('Expenditures', f); };
+    var K = function (f) { return L.range('Cost Share', f); };
     var c = function (f) { return L.col('Award Summary', f) + r; };
     var latest = function (f) { return '=IFERROR(INDEX(' + A(f) + ',' + c('Latest Increment Row') + ')&"","")'; };
     var key = c('Proposal Key');
@@ -1218,10 +2022,10 @@ Engine.summaries = (function () {
       '=IFERROR(1/(1/MINIFS(' + A('Start Date') + ',' + A('Proposal Key') + ',' + key + ')),"")',
       '=IFERROR(1/(1/MAXIFS(' + A('End Date') + ',' + A('Proposal Key') + ',' + key + ')),"")',
       '=IFERROR(1/(1/MAXIFS(' + A('Award Date') + ',' + A('Proposal Key') + ',' + key + ')),"")',
-      '=COUNTIFS(' + A('Proposal Key') + ',' + key + ',' + A('Is NCE') + ',"No")',
+      '=COUNTIFS(' + A('Proposal Key') + ',' + key + ',' + A('Is Counted') + ',"Yes")',
       '=SUMIFS(' + A('Amount') + ',' + A('Proposal Key') + ',' + key + ')',
       '=SUMIFS(' + E('Amount') + ',' + E('Proposal Key') + ',' + key + ',' + E('Is Cost Share') + ',"No")',
-      '=SUMIFS(' + E('Amount') + ',' + E('Proposal Key') + ',' + key + ',' + E('Is Cost Share') + ',"Yes")',
+      '=SUMIFS(' + E('Amount') + ',' + E('Proposal Key') + ',' + key + ',' + E('Is Cost Share') + ',"Yes")+SUMIFS(' + K('Amount') + ',' + K('Proposal Key') + ',' + key + ')',
       '=COUNTIFS(' + P('Proposal Key') + ',' + key + ',' + P('Is Cost Share') + ',"No",' + P('Is Closed') + ',"<>Cancel*")', // "Canceled" now; copies made by older versions wrote "Cancelled"
       '=COUNTIFS(' + P('Proposal Key') + ',' + key + ',' + P('Is Cost Share') + ',"No",' + P('Is Closed') + ',"Yes")',
       '=IF(' + c('Projects') + '=0,"No projects",IF(' + c('Closed Projects') + '=' + c('Projects') + ',"Closed","Open"))',
@@ -1250,7 +2054,7 @@ Engine.summaries = (function () {
   function monthlyRows(years, settings, L) {
     var out = [MONTHLY_HEADERS.slice()];
     var r = 2;
-    ['Awards', 'Submissions', 'Expenditures'].forEach(function (tab) {
+    ['Awards', 'Submissions', 'Expenditures', 'Cost Share'].forEach(function (tab) {
       years.forEach(function (fy) {
         for (var fm = 1; fm <= 12; fm++) {
           var c = function (f) { return L.col('Monthly Summary', f) + r; };
@@ -1263,10 +2067,10 @@ Engine.summaries = (function () {
             row.push('=' + X.ifs('SUMIFS', R('Amount'), base.concat([[R('Cost Group'), '"Indirect"'], [R('Is Cost Share'), '"No"']])));
             row.push('=' + X.ifs('SUMIFS', R('Amount'), base.concat([[R('Is Cost Share'), '"Yes"']])));
             row.push('');
-          } else if (tab === 'Awards') {
-            row.push('', '', '', '=' + X.ifs('COUNTIFS', null, base.concat([[R('Is NCE'), '"No"']])));
+          } else if (tab === 'Cost Share') {
+            row.push('', '', '=' + X.ifs('SUMIFS', R('Amount'), base), '');
           } else {
-            row.push('', '', '', c('Rows').replace(/^/, '='));
+            row.push('', '', '', '=' + X.ifs('COUNTIFS', null, base.concat([[R('Is Counted'), '"Yes"']])));
           }
           out.push(row);
           r++;
@@ -1282,68 +2086,60 @@ Engine.summaries = (function () {
 
 // ---- 80_workflows.js ----
 /**
- * Workflows and service levels (current aging).
+ * Workflows and service levels, worked out from Status History.
  *
- * Each institution lists its workflows on the Data Dictionary's Workflows section, one row per status:
- *   Workflow | Status (exactly as exported) | Area | Hold reason | Target days for the area | Ends the workflow?
- * Statuses are grouped into areas. Each morning the current-status report is loaded; for each record the
- * Data Hub keeps the date it entered its current area, and keeps it while the record moves between statuses
- * inside that area. When a record leaves an area, its time there is saved (finished times, shown later).
+ * The Statuses document's Workflows tab lists each workflow's steps: the status (and sub-status), the team that has the
+ * record, whether the clock is running, on hold or stopped, and the target days. Every record's statuses are walked in
+ * order, so the times are the same however often the Data Hub is refreshed:
+ *   Status Tracking   the records in a step now, with the days there: total, with the team, and on hold
+ *   Finished Times    one row for every step that has ended, and one for every workflow that has finished
+ * An "area" is the dashboard status: the steps that share one are shown together.
  */
 Engine.workflows = (function () {
   var U = Engine.util;
 
-  var HEADERS = ['Workflow', 'Status', 'Area', 'Hold reason', 'Target days', 'Ends the workflow'];
-  var TRACK_HEADERS = ['Record ID', 'Workflow', 'Status', 'Status Date', 'Area', 'Hold reason', 'Area Entered', 'Days in Status', 'Days in Area', 'Age Group', 'Target days', 'Over Target', 'First Seen', 'Last Seen'];
-  var FINISHED_HEADERS = ['Record ID', 'Workflow', 'Area', 'Entered', 'Left', 'Days', 'How it left'];
+  var HEADERS = ['Workflow', 'Step', 'System status', 'System sub-status', 'Team', 'Clock', 'Waiting on', 'Target days', 'Next steps', 'Ends the workflow', 'Effective from', 'Effective to', 'Notes'];
+  var TRACK_HEADERS = ['Record ID', 'Action', 'Type', 'Workflow', 'Status', 'Sub-status', 'Status Date', 'Area', 'Team', 'Hold reason', 'Area Entered', 'Days in Status', 'Days in Area',
+    'Team Days', 'Hold Days', 'Age Group', 'Target days', 'Over Target', 'Status target days', 'Over Status Target', 'Workflow Entered', 'Timed by'];
+  var FINISHED_HEADERS = ['Record ID', 'Action', 'Type', 'Workflow', 'Level', 'Status', 'Sub-status', 'Team', 'Clock', 'Waiting on', 'Entered', 'Left', 'Days', 'Team Days', 'Hold Days',
+    'How it left', 'Timed by', 'Fiscal Year', 'Fiscal Month'];
+  var WHOLE = 'Whole workflow', STEP = 'Step';
 
-  /** Read the Workflows table into { byStatus: {statusKey: [entries]}, areas: {wf|area: {target}} , workflows: [] }. */
-  function parse(rows) {
-    var hdr = (rows[0] || []).map(U.key);
-    function ci(n, alt) { var i = hdr.indexOf(U.key(n)); return i >= 0 ? i : (alt !== undefined ? hdr.indexOf(U.key(alt)) : -1); }
-    var c = { wf: ci('Workflow'), st: ci('Status', 'Status (exactly as exported)'), area: ci('Area'), hold: ci('Hold reason', 'Hold reason (optional)'),
-      target: ci('Target days', 'Target days for the area (optional)'), ends: ci('Ends the workflow', 'Ends the workflow?') };
-    var byStatus = {}, areas = {}, wfs = [];
+  /** Read the Workflows tab. R: Engine.status.rules(...), which gives each status its dashboard name. */
+  function parse(rows, R) {
+    var hdr = (rows[0] || []).map(U.key), at = {}, byStatus = {}, areas = {}, wfs = [];
+    HEADERS.forEach(function (h) { at[h] = hdr.indexOf(U.key(h)); });
+    var g = function (r, n) { return at[n] < 0 ? '' : r[at[n]]; };
     for (var i = 1; i < rows.length; i++) {
-      var r = rows[i];
-      var st = U.text(r[c.st]);
+      var r = rows[i], st = U.text(g(r, 'System status'));
       if (!st) continue;
-      var e = { workflow: U.text(r[c.wf]) || 'Default', status: st, area: U.text(r[c.area]), hold: c.hold >= 0 ? U.text(r[c.hold]) : '',
-        target: c.target >= 0 ? U.num(r[c.target]) : null, ends: c.ends >= 0 && /^y/i.test(U.text(r[c.ends])) };
-      (byStatus[U.key(st)] = byStatus[U.key(st)] || []).push(e);
+      var f = U.date(g(r, 'Effective from')), t = U.date(g(r, 'Effective to')), rule = R && R.status(st, g(r, 'System sub-status'), f || undefined);
+      var e = { workflow: U.text(g(r, 'Workflow')) || 'Default', status: st, sub: U.text(g(r, 'System sub-status')), team: U.text(g(r, 'Team')), clock: U.text(g(r, 'Clock')) || 'Running',
+        waiting: U.text(g(r, 'Waiting on')), target: U.num(g(r, 'Target days')), ends: /^y/i.test(U.text(g(r, 'Ends the workflow'))), area: (rule && rule.dash) || st,
+        from: f ? f.getTime() : -8.64e15, to: t ? t.getTime() + 86399999 : 8.64e15, now: !t || t.getTime() >= Date.now() - 86400000 };
+      var k = Engine.status.nameKey(st);
+      (byStatus[k] = byStatus[k] || []).push(e);
       if (wfs.indexOf(e.workflow) < 0) wfs.push(e.workflow);
-      if (e.area) {
-        var ak = e.workflow + '|' + e.area;
-        var a = areas[ak] = areas[ak] || { workflow: e.workflow, area: e.area, target: null, order: Object.keys(areas).length };
-        if (e.target !== null && e.target !== undefined) a.target = e.target;
-      }
+      if (e.ends || e.clock === 'Stopped' || !e.now) continue;
+      var ak = e.workflow + '|' + e.area, a = areas[ak] = areas[ak] || { workflow: e.workflow, area: e.area, target: null, order: Object.keys(areas).length, main: 0 };
+      // The area's own target comes from its one running row without a sub-status.
+      if (!e.sub && e.clock === 'Running') { a.main++; a.target = a.main === 1 ? e.target : null; }
     }
     return { byStatus: byStatus, areas: areas, workflows: wfs };
   }
 
-  /** The Workflows entry for a status (and workflow, when the report gives one). */
-  function lookup(map, status, workflow) {
-    var list = map.byStatus[U.key(status)];
-    if (!list) return null;
-    if (workflow) {
-      var m = list.filter(function (e) { return U.key(e.workflow) === U.key(workflow); })[0];
-      if (m) return m;
-    }
-    return list[0];
+  /** The step for a status: the workflow the record is already in first, the sub-status's own row before the status's. */
+  function lookup(map, status, sub, workflow, when) {
+    var list = (map.byStatus[Engine.status.nameKey(status)] || []).filter(function (e) { return when === undefined || (e.from <= when && when <= e.to); });
+    if (!list.length) return null;
+    var k = Engine.status.nameKey(sub), nk = Engine.status.nameKey;
+    var exact = k ? list.filter(function (e) { return nk(e.sub) === k; }) : [], plain = list.filter(function (e) { return !e.sub; });
+    var pick = function (l) { return (workflow && l.filter(function (e) { return e.workflow === workflow; })[0]) || null; };
+    return pick(exact) || pick(plain) || exact[0] || plain[0] || null;
   }
 
   function days(from, to, settings) {
     return settings.businessDays ? U.businessDaysBetween(from, to, settings.holidays) : U.daysBetween(from, to);
-  }
-
-  function ageGroup(d, buckets) {
-    var b = buckets.map(Number);
-    var lo = 0;
-    for (var i = 0; i < b.length; i++) {
-      if (d <= b[i]) return lo + '–' + b[i] + ' days';
-      lo = b[i] + 1;
-    }
-    return 'Over ' + b[b.length - 1] + ' days';
   }
 
   function groups(buckets) {
@@ -1352,100 +2148,109 @@ Engine.workflows = (function () {
     out.push('Over ' + b[b.length - 1] + ' days');
     return out;
   }
+  function ageGroup(d, buckets) {
+    var b = buckets.map(Number), gs = groups(buckets);
+    for (var i = 0; i < b.length; i++) if (d <= b[i]) return gs[i];
+    return gs[b.length];
+  }
+  function bucketsOf(settings) { return settings.agingBuckets && settings.agingBuckets.length ? settings.agingBuckets : ['15', '30', '60']; }
 
   /**
-   * Process today's report.
-   * report: [{ id, workflow, status, date }] (one per record after de-duplication: increments of one record
-   *         carry the same status, so the first row of each record is kept).
-   * previous: tracking rows from yesterday (objects with TRACK_HEADERS keys), or [].
-   * Returns { tracking: [...], finished: [...], unmapped: [{status, count}], ambiguous: [...] }.
+   * Time every record.
+   * hist: Engine.status.index(...); map: parse(...); R: the rules; today: Date;
+   * dated: { id: [{ t, record: 'Award' | 'Submission', type }] }, used to name the type when the history has none.
    */
-  function snapshot(report, previous, map, today, settings) {
-    var prev = {};
-    (previous || []).forEach(function (p) { prev[U.text(p['Record ID'])] = p; });
-    var seen = {}, tracking = [], finished = [], unmapped = {};
-    var buckets = settings.agingBuckets && settings.agingBuckets.length ? settings.agingBuckets : ['15', '30', '60'];
-    report.forEach(function (r) {
-      var id = U.text(r.id);
-      if (!id || seen[id]) return;
-      seen[id] = true;
-      var e = lookup(map, r.status, r.workflow);
-      var p = prev[id];
-      var sdate = r.date instanceof Date ? r.date : (U.date(r.date) || today);
-      if (!e) { unmapped[r.status] = (unmapped[r.status] || 0) + 1; }
-      var area = e && !e.ends ? e.area : '';
-      var wf = e ? e.workflow : U.text(r.workflow);
-      var entered = '';
-      if (area) {
-        if (p && p['Area'] === area && p['Workflow'] === wf && p['Area Entered']) entered = U.date(p['Area Entered']) || sdate;
-        else entered = sdate;
-      }
-      // Leaving an area: save the finished time.
-      if (p && p['Area'] && (p['Area'] !== area || p['Workflow'] !== wf)) {
-        var pe = U.date(p['Area Entered']);
-        var left = sdate < (pe || sdate) ? today : sdate;
-        if (pe) finished.push({ 'Record ID': id, 'Workflow': p['Workflow'], 'Area': p['Area'], 'Entered': pe, 'Left': left,
-          'Days': days(pe, left, settings), 'How it left': area ? 'Moved to ' + area : (e && e.ends ? 'Finished (' + r.status + ')' : 'Moved on (' + r.status + ')') });
-      }
-      if (!area) return; // only records waiting in an area are tracked
-      var dS = days(sdate, today, settings), dA = days(entered, today, settings);
-      var a = map.areas[wf + '|' + area] || {};
-      var target = a.target === undefined ? null : a.target;
-      tracking.push({ 'Record ID': id, 'Workflow': wf, 'Status': r.status, 'Status Date': sdate, 'Area': area, 'Hold reason': e.hold,
-        'Area Entered': entered, 'Days in Status': dS, 'Days in Area': dA, 'Age Group': ageGroup(dA, buckets),
-        'Target days': target === null ? '' : target, 'Over Target': target === null ? '' : (dA > target ? 'Yes' : 'No'),
-        'First Seen': p && p['First Seen'] ? U.date(p['First Seen']) || today : today, 'Last Seen': today });
+  function run(hist, map, R, today, settings, dated) {
+    var tracking = [], finished = [], buckets = bucketsOf(settings), end = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+    var category = function (type, when) { var x = type && (R.type('Award', type, when) || R.type('Submission', type, when)); return x ? x.category : type; };
+    var typeNear = function (id, from, to) {
+      var list = (dated && (dated[id] || dated[U.baseId(id)])) || [], best = null;
+      list.forEach(function (x) { if (x.t < from - 7 * 86400000 || x.t > to + 14 * 86400000) return; var gap = Math.abs(x.t - to); if (!best || gap < best.gap) best = { gap: gap, x: x }; });
+      return best ? category(best.x.type, best.x.t) : '';
+    };
+    Object.keys(hist.by).forEach(function (id) {
+      var byAction = {}, order = [];
+      hist.by[id].forEach(function (e) { if (!byAction[e.action]) { byAction[e.action] = []; order.push(e.action); } byAction[e.action].push(e); });
+      order.forEach(function (action) {
+        var list = byAction[action], how = action ? 'Action number' : 'Date', named = '';
+        list.forEach(function (e) { if (e.type) named = e.type; });
+        var cur = null; // the workflow the record is in
+        var row = function (x) {
+          x['Record ID'] = id; x.Action = action; x.Workflow = cur.workflow; x['Timed by'] = how;
+          x.Type = named ? category(named, cur.start) : typeNear(id, cur.start, x.Left.getTime());
+          x['Fiscal Year'] = Engine.fiscal.year(x.Left, settings.fyStartMonth); x['Fiscal Month'] = Engine.fiscal.month(x.Left, settings.fyStartMonth);
+          finished.push(x);
+        };
+        list.forEach(function (e, i) {
+          var def = lookup(map, e.status, e.sub, cur && cur.workflow, e.t), at = U.date(e.date), next = list[i + 1], left = next ? U.date(next.date) : end;
+          if (!def || (cur && def.workflow !== cur.workflow)) cur = null; // moved on to something that is not in this workflow
+          if (!def) return;
+          if (def.ends) {
+            if (cur && !cur.partial && cur.timed) {
+              row({ Level: WHOLE, Status: e.status, 'Sub-status': e.sub, Team: '', Clock: '', 'Waiting on': '', Entered: cur.from, Left: at, Days: days(cur.from, at, settings), 'Team Days': cur.team, 'Hold Days': cur.hold, 'How it left': 'Finished (' + e.status + ')' });
+            }
+            cur = null;
+            return;
+          }
+          var first = /^First status seen/.test(e.source), guessed = /dated when seen$/.test(e.source);
+          if (!cur) cur = { workflow: def.workflow, start: e.t, from: at, team: 0, hold: 0, partial: first, timed: false, area: '', areaFrom: at, areaTeam: 0, areaHold: 0, step: null };
+          if (def.clock !== 'Stopped' && !cur.timed) { cur.timed = true; cur.from = at; }
+          if (cur.area !== def.area) { cur.area = def.area; cur.areaFrom = at; cur.areaTeam = 0; cur.areaHold = 0; }
+          var same = cur.step && cur.step.def === def, n = days(at, left, settings), run = def.clock === 'Running' ? n : 0, held = def.clock === 'On hold' ? n : 0;
+          if (!same) cur.step = { def: def, from: at, days: 0, guessed: guessed && first };
+          cur.step.days += n; cur.team += run; cur.hold += held; cur.areaTeam += run; cur.areaHold += held;
+          if (def.clock === 'Stopped') return;
+          if (next) {
+            var nd = lookup(map, next.status, next.sub, cur.workflow, next.t);
+            if (nd === def) return; // the same step set again: carry on counting
+            if (!cur.step.guessed) row({ Level: STEP, Status: e.status, 'Sub-status': e.sub, Team: def.team, Clock: def.clock, 'Waiting on': def.waiting, Entered: cur.step.from, Left: left, Days: cur.step.days,
+              'Team Days': def.clock === 'Running' ? cur.step.days : 0, 'Hold Days': def.clock === 'On hold' ? cur.step.days : 0, 'How it left': 'Moved to ' + next.status + (next.sub ? ' › ' + next.sub : '') });
+            return;
+          }
+          var a = map.areas[cur.workflow + '|' + def.area] || {}, dA = days(cur.areaFrom, end, settings), target = a.target === undefined ? null : a.target;
+          tracking.push({ 'Record ID': id, 'Action': action, 'Type': named ? category(named, cur.start) : typeNear(id, cur.start, end.getTime()), 'Workflow': cur.workflow, 'Status': e.status, 'Sub-status': e.sub, 'Status Date': at,
+            'Area': def.area, 'Team': def.team, 'Hold reason': def.clock === 'On hold' ? (def.waiting ? 'Waiting on ' + def.waiting : 'On hold') : '', 'Area Entered': cur.areaFrom, 'Days in Status': cur.step.days, 'Days in Area': dA,
+            'Team Days': cur.areaTeam, 'Hold Days': cur.areaHold, 'Age Group': ageGroup(dA, buckets), 'Target days': target === null ? '' : target, 'Over Target': target === null ? '' : cur.areaTeam > target ? 'Yes' : 'No',
+            'Status target days': def.target === null ? '' : def.target, 'Over Status Target': def.target === null ? '' : cur.step.days > def.target ? 'Yes' : 'No', 'Workflow Entered': cur.from, 'Timed by': how });
+        });
+      });
     });
-    // Records that dropped out of the report while in an area.
-    Object.keys(prev).forEach(function (id) {
-      var p = prev[id];
-      if (seen[id] || !p['Area']) return;
-      var pe = U.date(p['Area Entered']);
-      if (pe) finished.push({ 'Record ID': id, 'Workflow': p['Workflow'], 'Area': p['Area'], 'Entered': pe, 'Left': today,
-        'Days': days(pe, today, settings), 'How it left': 'No longer in the status report' });
-    });
-    var um = Object.keys(unmapped).sort().map(function (s) { return { status: s, count: unmapped[s] }; });
-    return { tracking: tracking, finished: finished, unmapped: um };
+    return { tracking: tracking, finished: finished };
   }
 
-  /** Current aging per area: counts by age group, median days, over target, by hold reason. */
+  /** Current aging per area: counts by age group, median days, over target (days with the team), by hold reason. */
   function aging(tracking, map, settings) {
-    var buckets = settings.agingBuckets && settings.agingBuckets.length ? settings.agingBuckets : ['15', '30', '60'];
-    var gs = groups(buckets);
-    var out = [];
+    var gs = groups(bucketsOf(settings)), out = [];
     Object.keys(map.areas).sort(function (x, y) { return map.areas[x].order - map.areas[y].order; }).forEach(function (k) {
       var a = map.areas[k];
       var items = tracking.filter(function (t) { return t['Workflow'] === a.workflow && t['Area'] === a.area; });
       var byGroup = gs.map(function (g) { return items.filter(function (t) { return t['Age Group'] === g; }).length; });
       var holds = {};
       items.forEach(function (t) { if (t['Hold reason']) holds[t['Hold reason']] = (holds[t['Hold reason']] || 0) + 1; });
-      var med = U.median(items.map(function (t) { return t['Days in Area']; }));
-      var over = a.target === null ? null : items.filter(function (t) { return t['Days in Area'] > a.target; }).length;
-      out.push({ workflow: a.workflow, area: a.area, target: a.target, count: items.length, groups: gs, byGroup: byGroup,
-        median: med, over: over, holds: holds });
+      var over = a.target === null ? null : items.filter(function (t) { return Number(t['Team Days']) > a.target; }).length;
+      var timed = items.filter(function (t) { return U.text(t['Status target days']) !== ''; });
+      out.push({ workflow: a.workflow, area: a.area, target: a.target, statusTimed: timed.length,
+        statusOver: timed.filter(function (t) { return U.text(t['Over Status Target']) === 'Yes'; }).length, count: items.length, groups: gs, byGroup: byGroup,
+        median: U.median(items.map(function (t) { return t['Days in Area']; })), team: U.median(items.map(function (t) { return Number(t['Team Days']); })), over: over, holds: holds });
     });
     return out;
   }
 
-  /** Rows for a fresh Workflows section, as an example the institution edits. */
-  function templateRows() {
-    return [HEADERS.slice(),
-      ['New Award', 'Award Received', 'Award Review', '', '', 'No'],
-      ['New Award', 'Agreement Review in Progress', 'Award Review', '', '', 'No'],
-      ['New Award', 'Award Review Hold - Waiting on Sponsor', 'Award Review', 'Waiting on Sponsor', '', 'No'],
-      ['New Award', 'Award Review Hold - Waiting on PI', 'Award Review', 'Waiting on PI / department', '', 'No'],
-      ['New Award', 'Award Setup in Progress', 'Award Setup', '', '', 'No'],
-      ['New Award', 'Awarded', '', '', '', 'Yes'],
-      ['New Award', 'Closed', '', '', '', 'Yes'],
-      ['Modification', 'Modification Received', 'Modification Review', '', '', 'No'],
-      ['Modification', 'Modification Hold', 'Modification Review', 'On hold', '', 'No'],
-      ['Modification', 'Modification Setup', 'Modification Setup', '', '', 'No'],
-      ['Modification', 'No-Cost Extension Requested', 'No-cost extension approval', '', '', 'No'],
-      ['Modification', 'Modification Complete', '', '', '', 'Yes']];
+  /** Award and submission dates by record, so a finished workflow can be given its type. */
+  function datedTypes(awards, submissions) {
+    var out = {};
+    [[awards, 'Award', 'Award Date', 'Award Type'], [submissions, 'Submission', 'Submission Date', 'Submission Type']].forEach(function (x) {
+      var p = x[0];
+      if (!p || !p.rows) return;
+      var id = p.header.indexOf('Proposal ID'), d = p.header.indexOf(x[2]), t = p.header.indexOf(x[3]);
+      if (id < 0 || d < 0 || t < 0) return;
+      p.rows.forEach(function (r) { var k = U.text(r[id]), w = U.date(r[d]); if (k && w && U.text(r[t])) (out[k] = out[k] || []).push({ t: w.getTime(), record: x[1], type: U.text(r[t]).replace(/\s*\*+$/, '') }); });
+    });
+    return out;
   }
 
-  return { HEADERS: HEADERS, TRACK_HEADERS: TRACK_HEADERS, FINISHED_HEADERS: FINISHED_HEADERS, parse: parse, lookup: lookup,
-    snapshot: snapshot, aging: aging, ageGroup: ageGroup, groups: groups, templateRows: templateRows };
+  return { WHOLE: WHOLE, STEP: STEP, HEADERS: HEADERS, TRACK_HEADERS: TRACK_HEADERS, FINISHED_HEADERS: FINISHED_HEADERS, parse: parse, lookup: lookup,
+    run: run, aging: aging, ageGroup: ageGroup, groups: groups, datedTypes: datedTypes };
 })();
 
 
@@ -1467,10 +2272,11 @@ Engine.checks = (function () {
    * L: formula layout; loaded: { datasetId: rowsLoaded }; config: parsed dictionary.
    * Each check: { id, name, formula, expected, kind: zero | positive | info, level: FAIL | REVIEW, fix }.
    */
-  function auto(L, loaded, config) {
+  function auto(L, loaded, config, settings, snaps, measures, statusesProblem) {
     var out = [];
-    var main = { awards: 'Proposal ID', submissions: 'Proposal ID', expenditures: 'Project Number', projects: 'Project Number',
-      orgmap: 'Department Code', funds: 'Fund Code', status: 'Record ID' };
+    if (statusesProblem) out.push({ id: 'AUTO-Statuses-document', name: 'The latest Statuses document has mistakes, so the last good version is in use', formula: '=1', expected: '0', kind: 'zero', level: 'REVIEW', fix: statusesProblem });
+    var main = { awards: 'Proposal ID', submissions: 'Proposal ID', expenditures: 'Project Number', projects: 'Project Number', orgmap: 'Department Code', funds: 'Fund Code', idlist: 'Award ID',
+      statuses: 'System status', types: 'System type', wfsteps: 'System status', history: 'Proposal ID', costshare: 'Project Number' };
     Engine.model.DATASETS.forEach(function (ds) {
       if (!L.has(ds.tab, main[ds.id])) return;
       var first = L.range(ds.tab, main[ds.id]);
@@ -1494,28 +2300,56 @@ Engine.checks = (function () {
     if (L.has('Expenditures', 'Proposal Key')) {
       out.push({ id: 'AUTO-Expenditures-award', name: 'Expenditures: spending on projects not linked to an award ($)',
         formula: '=SUMIFS(' + L.range('Expenditures', 'Amount') + ',' + L.range('Expenditures', 'Proposal Key') + ',"NOT FOUND")', expected: '0', kind: 'zero', level: 'REVIEW',
-        fix: 'Data Quality lists the projects. Add them to the Projects export, or give their award a Proposal ID.' });
+        fix: 'Data Quality lists the projects. Their award is missing from the Awards export, or its number is missing from the ID List (or Projects).' });
       out.push({ id: 'AUTO-Expenditures-costshare', name: 'Expenditures: rows whose project is not in Projects',
         formula: '=COUNTIF(' + L.range('Expenditures', 'Is Cost Share') + ',"NOT FOUND")', expected: '0', kind: 'zero', level: 'REVIEW',
         fix: 'These rows count as sponsored spending (not cost share) until the project is in the Projects export.' });
     }
+    if (L.has('Cost Share', 'Proposal Key')) {
+      out.push({ id: 'AUTO-CostShare-award', name: 'Cost Share: spending on projects not linked to an award ($)',
+        formula: '=SUMIFS(' + L.range('Cost Share', 'Amount') + ',' + L.range('Cost Share', 'Proposal Key') + ',"NOT FOUND")', expected: '0', kind: 'zero', level: 'REVIEW',
+        fix: 'Their award is missing from the Awards export, or its number is missing from the ID List (or Projects).' });
+      out.push({ id: 'AUTO-CostShare-twice', name: 'Cost share is in both the Cost Share file and Expenditures (rows in Expenditures)',
+        formula: '=IF(COUNTA(' + L.range('Cost Share', 'Project Number') + ')>1,COUNTIF(' + L.range('Expenditures', 'Is Cost Share') + ',"Yes"),0)', expected: '0', kind: 'zero', level: 'REVIEW',
+        fix: 'Leave cost share out of the Expenditures export, so it is not counted twice.' });
+    }
+    [['Submissions', 'proposals'], ['Awards', 'award increments']].forEach(function (x) {
+      if (!L.has(x[0], 'Is Counted') || !L.has(x[0], 'Type Rule')) return;
+      out.push({ id: 'AUTO-' + x[0] + '-undefined', name: x[0] + ': rows not counted because their status or type is not in the Statuses document',
+        formula: '=COUNTIF(' + L.range(x[0], 'Is Counted') + ',"Not defined")', expected: '0', kind: 'zero', level: 'REVIEW',
+        fix: 'Data Quality lists them. Add the status or type to your Statuses document; the next load picks it up.' });
+      out.push({ id: 'AUTO-' + x[0] + '-nohistory', name: x[0] + ': rows whose record is not in Status History',
+        formula: '=COUNTIFS(' + L.range(x[0], 'Proposal ID') + ',"?*",' + L.range(x[0], 'Status') + ',"")', expected: '0', kind: 'zero', level: 'REVIEW',
+        fix: 'Data Quality lists them. The Status History export should cover every record in Awards and Submissions.' });
+    });
     if (L.has('Award Summary', 'Budget') && L.has('Awards', 'Amount')) {
       out.push({ id: 'AUTO-AwardSummary-budget', name: 'Award Summary budgets add up to the Awards tab ($ difference)',
         formula: '=ROUND(SUM(' + L.range('Award Summary', 'Budget') + ')-SUM(' + L.range('Awards', 'Amount') + '),2)', expected: '0', kind: 'zero', level: 'FAIL',
-        fix: 'Rebuild the summaries (Data Hub › Refresh now).' });
+        fix: 'Rebuild the summaries (Data Hub › Refresh summaries and checks).' });
     }
-    ['Awards', 'Submissions', 'Expenditures'].forEach(function (tab) {
+    ['Awards', 'Submissions', 'Expenditures', 'Cost Share'].forEach(function (tab) {
       if (!L.has('Monthly Summary', 'Amount') || !L.has(tab, 'Amount')) return;
       out.push({ id: 'AUTO-Monthly-' + tab, name: 'Monthly Summary matches the ' + tab + ' tab ($ difference)',
         formula: '=ROUND(SUMIFS(' + L.range('Monthly Summary', 'Amount') + ',' + L.range('Monthly Summary', 'Dataset') + ',"' + tab + '")-SUMIFS(' +
-          L.range(tab, 'Amount') + ',' + L.range(tab, 'Fiscal Year') + ',">="&CFG_firstFiscalYear),2)', expected: '0', kind: 'zero', level: 'FAIL',
-        fix: 'Rebuild the summaries (Data Hub › Refresh now). If it persists, rows have dates outside the loaded fiscal years.' });
+          L.range(tab, 'Amount') + ',' + L.range(tab, 'Fiscal Year') + ',">="&' + (settings ? settings.firstFiscalYear : 'CFG_firstFiscalYear') + '),2)', expected: '0', kind: 'zero', level: 'FAIL',
+        fix: 'Rebuild the summaries (Data Hub › Refresh summaries and checks). If it persists, rows have dates outside the loaded fiscal years.' });
     });
     if (L.has('Data Quality', 'Unmapped status')) {
-      out.push({ id: 'AUTO-Status-unmapped', name: 'Statuses missing from the Workflows table',
+      out.push({ id: 'AUTO-Status-unmapped', name: 'Statuses in Status History that are not in the Statuses document',
         formula: '=MAX(0,COUNTA(' + L.range('Data Quality', 'Unmapped status') + ')-2)', expected: '0', kind: 'zero', level: 'REVIEW',
-        fix: 'Add each listed status to the Workflows section of the Data Dictionary, with its area or "Ends the workflow".' });
+        fix: 'Data Quality lists them. Add a row for each to your Statuses document.' });
     }
+    // Year-end snapshots: what the live number is now, less what was saved.
+    var years = Object.keys(snaps || {}).sort().reverse();
+    years.forEach(function (fy) {
+      Engine.snapshots.CHECKED.forEach(function (id) {
+        var m = (measures || {})[id], saved = snaps[fy][id];
+        if (!m || saved === undefined || isNaN(saved)) return;
+        out.push({ id: 'SNAP-FY' + fy + '-' + id, name: 'FY' + fy + ' snapshot: change in ' + m.name + ' since it was saved',
+          formula: '=ROUND(' + Engine.dash.cell(m, measures, L, fy, { noDims: true, noMonths: true }).slice(1) + '-(' + saved + '),2)', expected: '0', kind: 'zero', level: 'REVIEW',
+          fix: 'A record from that year was changed or corrected in the source system. If the change is right, nothing needs fixing; the saved figure stays on ' + Engine.snapshots.TAB + '.' });
+      });
+    });
     return out;
   }
 
@@ -1540,11 +2374,13 @@ Engine.checks = (function () {
   /**
    * Data Quality lists, worked out from tab values (header + rows).
    * tabs: { Awards: {header, rows}, Expenditures: ..., Projects: ..., 'Award Summary': ..., Status: ... }
-   * unmapped: from Engine.workflows.snapshot.
+   * unmapped: from Engine.status.undefinedIn.
    * Returns sections: [{ title, headers, rows }].
    */
-  function dataQuality(tabs, unmapped) {
-    var out = [];
+  function dataQuality(tabs, unmapped, settings) {
+    var out = [], cat = {};
+    if (tabs.Types) { var tr = tabs.Types.header.indexOf('Rule'), tc = tabs.Types.header.indexOf('Category'); tabs.Types.rows.forEach(function (r) { cat[U.text(r[tr])] = U.text(r[tc]); }); }
+    function typeCategory(rule) { return cat[U.text(rule)] || ''; }
     function col(t, f) { return tabs[t] ? tabs[t].header.indexOf(f) : -1; }
     // Departments not in the Org Map.
     var dept = {};
@@ -1575,12 +2411,119 @@ Engine.checks = (function () {
       s.rows.forEach(function (r) { if (r[fs] === 'No projects' && r[act] === 'Yes') nop.push([r[key], r[sp]]); });
     }
     out.push({ title: 'Active awards with no projects in the financial system', headers: ['Proposal Key', 'Sponsor'], rows: nop });
-    out.push({ title: 'Statuses missing from the Workflows table', headers: ['Unmapped status', 'Records'],
+    // Rows that no rule covers, and submissions that their status leaves out.
+    var gone = {}, held = [], nohist = {};
+    ['Submissions', 'Awards'].forEach(function (t) {
+      if (!tabs[t]) return;
+      var T = function (n) { return col(t, n); }, ty = t === 'Submissions' ? 'Submission Type' : 'Award Type';
+      if (T('Is Counted') < 0) return;
+      tabs[t].rows.forEach(function (r) {
+        if (!U.text(r[T('Proposal ID')])) return;
+        if (T('Type Rule') >= 0 && !U.text(r[T('Type Rule')])) { var k = t + '|Type|' + (U.text(r[T(ty)]) || '(blank)'); gone[k] = (gone[k] || 0) + 1; }
+        if (!U.text(r[T('Status')])) nohist[t + '|' + U.text(r[T('Proposal ID')])] = true;
+        if (t === 'Submissions' && r[T('Is Counted')] === 'No' && /^(Original|Resubmission|Renewal|Supplement)$/.test(typeCategory(r[T('Type Rule')]))) held.push([r[T('Proposal ID')], r[T('Status')], r[T('Fiscal Year')], r[T('Amount')]]);
+      });
+    });
+    out.push({ title: 'Types not in the Statuses document', headers: ['Tab', 'Kind', 'As exported', 'Rows'], rows: Object.keys(gone).sort().map(function (k) { return k.split('|').concat([gone[k]]); }) });
+    out.push({ title: 'Records not in Status History', headers: ['Tab', 'Proposal ID'], rows: Object.keys(nohist).sort().map(function (k) { return k.split('|'); }) });
+    out.push({ title: 'Submissions not counted because of their status', headers: ['Proposal ID', 'Proposal status', 'Fiscal Year', 'Amount'], rows: held });
+    // Sub-records (4015732-01) whose program type differs from the award's own record.
+    var mixed = [], own = {}, seen = {};
+    ['Awards', 'Submissions'].forEach(function (t) {
+      var id = col(t, 'Proposal ID'), pt = col(t, 'Program Type');
+      if (id < 0 || pt < 0) return;
+      tabs[t].rows.forEach(function (r) { var k = U.text(r[id]); if (k && !(k in own)) own[k] = U.text(r[pt]); });
+    });
+    var keep = (settings && settings.ownIds) || {};
+    Object.keys(own).sort().forEach(function (k) {
+      var b = U.baseId(k);
+      if (b !== k && !keep[k] && b in own && own[b] !== own[k] && !seen[k]) { seen[k] = true; mixed.push([k, own[k] || '(blank)', b, own[b] || '(blank)']); }
+    });
+    out.push({ title: 'Supplements whose program type differs from the original award', headers: ['Supplement ID', 'Its program type', 'Original ID', 'Original program type'], rows: mixed });
+    out.push({ title: 'Statuses not in the Statuses document', headers: ['Unmapped status', 'Records'],
       rows: (unmapped || []).map(function (u) { return [u.status, u.count]; }) });
     return out;
   }
 
   return { HEADERS: HEADERS, auto: auto, rows: rows, statusFormula: statusFormula, dataQuality: dataQuality };
+})();
+
+
+// ---- 88_snapshots.js ----
+/**
+ * Year-end snapshots: the numbers of a fiscal year as they stood when someone closed it.
+ *
+ * The Data Hub always shows live numbers, so a correction in a source system changes a past year. A snapshot keeps the
+ * figures that were reported, for the university and for each college as it was then, and Checks shows what has changed.
+ */
+Engine.snapshots = (function () {
+  var U = Engine.util;
+  var TAB = 'Year-End Snapshots';
+  var HEADERS = ['Fiscal Year', 'Saved on', 'Measure ID', 'Measure', 'Level', 'College Code', 'College Name', 'Value', 'Saved by'];
+  var MEASURES = ['sub_count', 'sub_amount', 'pre_count', 'sub_awarded', 'sub_decided', 'sub_undecided', 'sub_success', 'awd_amount', 'awd_count', 'awd_new', 'exp_total', 'exp_direct', 'exp_indirect', 'exp_rate', 'exp_costshare'];
+  /** The ones Checks compares: plain counts and sums, one formula each. */
+  var CHECKED = ['sub_count', 'sub_amount', 'awd_amount', 'awd_count', 'exp_total', 'exp_costshare'];
+
+  function test(fl, v) {
+    var a = U.text(v), b = fl.value, na = Number(a), nb = Number(b), num = a !== '' && b !== '' && isFinite(na) && isFinite(nb);
+    switch (fl.op) {
+      case '=': return num ? na === nb : a.toLowerCase() === b.toLowerCase();
+      case '<>': return num ? na !== nb : a.toLowerCase() !== b.toLowerCase();
+      case '>': return num && na > nb; case '<': return num && na < nb;
+      case '>=': return num && na >= nb; case '<=': return num && na <= nb;
+    }
+    return false;
+  }
+
+  /** One measure for a whole fiscal year, from tab values. tabs: { name: [header, ...rows] }; college '' = the university. */
+  function value(id, all, tabs, fy, college) {
+    var m = all[id];
+    if (!m) return null;
+    if (m.agg === 'Ratio') {
+      var num = value(/^=/.test(m.value) ? m.value.slice(1) : Engine.measures.NUMERATOR[id], all, tabs, fy, college), den = value(m.second, all, tabs, fy, college);
+      return den ? num / den : '';
+    }
+    var v = tabs[m.dataset] || [], extra = m.agg === 'Sum' && m.second ? value(m.second, all, tabs, fy, college) || 0 : 0;
+    if (v.length < 2) return extra;
+    var h = v[0].map(String), at = function (n) { return h.indexOf(n); }, y = at(m.yearField), cc = at('College Code'), x = at(m.value), fs = Engine.measures.parseFilters(m.filters);
+    var rows = v.slice(1).filter(function (r) {
+      return Number(r[y]) === fy && (!college || U.text(r[cc]) === college) && fs.every(function (f) { return test(f, r[at(f.field)]); });
+    });
+    if (m.agg === 'Count') return rows.filter(function (r) { return U.text(r[x]) !== ''; }).length;
+    var nums = rows.map(function (r) { return r[x]; }).filter(function (n) { return typeof n === 'number'; });
+    if (m.agg === 'Median') return nums.length ? U.median(nums) : '';
+    return Math.round((nums.reduce(function (s, n) { return s + n; }, 0) + extra) * 100) / 100;
+  }
+
+  /** The rows of a new snapshot. colleges: [{ code, name }]. */
+  function take(fy, all, tabs, colleges, savedOn, who) {
+    var out = [];
+    MEASURES.forEach(function (id) {
+      if (!all[id]) return;
+      [{ code: '', name: '' }].concat(colleges).forEach(function (c) {
+        var v = value(id, all, tabs, fy, c.code);
+        out.push([fy, savedOn, id, all[id].name, c.code ? 'College' : 'University', c.code, c.name, v === null ? '' : v, who || '']);
+      });
+    });
+    return out;
+  }
+
+  /** The latest snapshot of each year: { fy: { id: value } }, university level only. */
+  function latest(rows) {
+    var out = {}, when = {};
+    if (!rows || rows.length < 2) return out;
+    var h = rows[0].map(String), at = function (n) { return h.indexOf(n); };
+    rows.slice(1).forEach(function (r) {
+      if (U.text(r[at('Level')]) !== 'University') return;
+      var fy = Number(r[at('Fiscal Year')]), d = U.dateTime(r[at('Saved on')]), t = d ? d.getTime() : 0;
+      if (!fy) return;
+      if (!out[fy] || t > when[fy]) { out[fy] = {}; when[fy] = t; }
+      if (t === when[fy]) out[fy][U.text(r[at('Measure ID')])] = Number(r[at('Value')]);
+    });
+    return out;
+  }
+
+  return { TAB: TAB, HEADERS: HEADERS, MEASURES: MEASURES, CHECKED: CHECKED, value: value, take: take, latest: latest };
 })();
 
 
@@ -1590,7 +2533,7 @@ Engine.checks = (function () {
  *
  * Columns: Measure ID | Name | Dataset | Aggregation | Value field | Filters | Second measure | Year field |
  *          Format | Description | Target | Warning level | Better when | Unit | On
- * Aggregations: Sum · Count · Average · Median · Ratio (this measure's numerator over the Second measure) ·
+ * Aggregations: Sum (plus the Second measure, when there is one) · Count · Average · Median · Ratio (this measure's numerator over the Second measure) ·
  *               Latest (a snapshot tab with no fiscal year, such as Award Summary or Status).
  * Filters: "Field=Value; Field<>Value; Field>=Value" — every condition must hold.
  */
@@ -1609,19 +2552,24 @@ Engine.measures = (function () {
   }
 
   var DEFAULTS = [
-    m('sub_count', 'Proposals submitted', 'Submissions', 'Count', 'Proposal ID', '', 'Proposals with a submission date in the period.'),
-    m('sub_amount', 'Amount requested', 'Submissions', 'Sum', 'Amount', '', 'Total sponsor costs requested in the period.'),
-    m('sub_awarded', 'Submissions later awarded', 'Submissions', 'Count', 'Proposal ID', 'Was Awarded=Yes', 'Submissions whose proposal later received an award.'),
-    m('sub_success', 'Success rate', 'Submissions', 'Ratio', '', '', 'Share of submissions whose proposal later received an award.', { second: 'sub_count', format: 'percent' }),
-    m('sub_days', 'Median days to award', 'Submissions', 'Median', 'Days to Award', 'Was Awarded=Yes', 'Median days from submission to the first award date of the same proposal.', { format: 'days' }),
-    m('awd_amount', 'Awards received', 'Awards', 'Sum', 'Amount', '', 'Total of award increments received in the period.'),
-    m('awd_count', 'Award increments', 'Awards', 'Count', 'Proposal ID', 'Is NCE=No', 'Award increments received in the period, not counting no-cost extensions.'),
+    m('sub_count', 'Proposals submitted', 'Submissions', 'Count', 'Proposal ID', 'Is Counted=Yes', 'Proposals submitted in the period. The Statuses document says which statuses and types count.'),
+    m('sub_amount', 'Amount requested', 'Submissions', 'Sum', 'Amount', 'Is Counted=Yes; Include Dollars=Yes', 'Total sponsor costs requested by the proposals counted in the period.'),
+    m('sub_awarded', 'Submissions won', 'Submissions', 'Count', 'Proposal ID', 'Is Counted=Yes; Outcome=Won', 'Counted submissions whose status says the sponsor said yes.'),
+    m('sub_decided', 'Submissions decided', 'Submissions', 'Count', 'Proposal ID', 'Is Counted=Yes; Decided=Yes', 'Counted submissions that were won or not won. Withdrawn proposals and others marked "Leave out" are not part of it.'),
+    m('sub_undecided', 'Awaiting a decision', 'Submissions', 'Count', 'Proposal ID', 'Is Counted=Yes; Outcome=Undecided', 'Counted submissions with no decision yet. They are left out of the success rate until there is one.'),
+    m('sub_success', 'Success rate', 'Submissions', 'Ratio', '', '', 'Submissions won divided by submissions decided (won or not won). Undecided and withdrawn proposals are left out.', { second: 'sub_decided', format: 'percent' }),
+    m('pre_count', 'Pre-proposals submitted', 'Submissions', 'Count', 'Proposal ID', 'Is Counted=Separately', 'Pre-proposals and letters of intent, counted apart from proposals so that nothing is counted twice.'),
+    m('pre_amount', 'Pre-proposal amount', 'Submissions', 'Sum', 'Amount', 'Is Counted=Separately; Include Dollars=Yes', 'Total sponsor costs on pre-proposals. Not part of the amount requested.'),
+    m('sub_days', 'Median days to award', 'Submissions', 'Median', 'Days to Award', 'Is Original=Yes; Was Awarded=Yes', 'Median days from submission to the first award date, for the submission types that the Statuses document includes (usually not supplements).', { format: 'days' }),
+    m('awd_amount', 'Awards received', 'Awards', 'Sum', 'Amount', 'Include Dollars=Yes', 'Total of award increments received in the period.'),
+    m('awd_count', 'Award increments', 'Awards', 'Count', 'Proposal ID', 'Is Counted=Yes', 'Award increments received in the period. The Statuses document says which award types count (usually not no-cost extensions or corrections).'),
     m('awd_new', 'New awards', 'Awards', 'Count', 'Proposal ID', 'Is New=Yes', 'First increments of new awards.'),
-    m('awd_median', 'Median award increment', 'Awards', 'Median', 'Amount', 'Is NCE=No', 'Middle award increment by amount, not counting no-cost extensions.'),
+    m('awd_median', 'Median award increment', 'Awards', 'Median', 'Amount', 'Is Counted=Yes', 'Middle award increment by amount, for the award types that count.'),
     m('exp_total', 'Expenditures (direct + indirect)', 'Expenditures', 'Sum', 'Amount', 'Is Cost Share<>Yes', 'Spending on sponsored projects, excluding cost share.'),
     m('exp_direct', 'Direct costs', 'Expenditures', 'Sum', 'Amount', 'Is Cost Share<>Yes; Cost Group=Direct', 'Direct spending, excluding cost share.'),
     m('exp_indirect', 'Indirect costs (F&A)', 'Expenditures', 'Sum', 'Amount', 'Is Cost Share<>Yes; Cost Group=Indirect', 'Indirect (F&A) costs, excluding cost share.'),
-    m('exp_costshare', 'Cost share spent', 'Expenditures', 'Sum', 'Amount', 'Is Cost Share=Yes', 'Institutional cost share spent on sponsored projects.'),
+    m('exp_costshare', 'Cost share spent', 'Expenditures', 'Sum', 'Amount', 'Is Cost Share=Yes', 'Institutional cost share spent on sponsored projects. Never part of sponsored spending.', { second: 'cs_file' }),
+    m('cs_file', 'Cost share from its own file', 'Cost Share', 'Sum', 'Amount', '', 'Cost share spending loaded from the Cost Share file. Included in Cost share spent.'),
     m('exp_rate', 'Effective indirect rate', 'Expenditures', 'Ratio', '', 'Is Cost Share<>Yes; Cost Group=Indirect', 'Indirect (F&A) costs divided by direct costs, excluding cost share.', { second: 'exp_direct', format: 'percent' }),
     m('hl_active', 'Active awards', 'Award Summary', 'Count', 'Proposal Key', 'Active=Yes', 'Awards whose latest awarded increment ends today or later.'),
     m('hl_end30', 'Ending in 30 days', 'Award Summary', 'Count', 'Proposal Key', 'Active=Yes; Days Left<=30', 'Active awards whose latest awarded increment ends within 30 days.'),
@@ -1635,6 +2583,11 @@ Engine.measures = (function () {
     m('hl_unspent_n', 'Closed awards with unspent budget', 'Award Summary', 'Count', 'Proposal Key', 'Financial Status=Closed; Unspent>0', 'Closed awards that left budget unspent.', { yearField: 'Ended FY' }),
     m('hl_budget_closed', 'Budget of closed awards', 'Award Summary', 'Sum', 'Budget', 'Financial Status=Closed', 'Total budget of awards closed in the financial system.', { yearField: 'Ended FY' }),
     m('hl_unspent_pct', 'Unspent as % of budget', 'Award Summary', 'Ratio', '', 'Financial Status=Closed', 'Unspent budget divided by the budget of closed awards.', { second: 'hl_budget_closed', yearField: 'Ended FY', format: 'percent' }),
+    m('sl_days', 'Median days to finish', 'Finished Times', 'Median', 'Days', 'Level=Whole workflow', 'Median days from a workflow\'s first timed status to its last, by the date it finished. Team time and time on hold together.', { format: 'days' }),
+    m('sl_team', 'Median team days', 'Finished Times', 'Median', 'Team Days', 'Level=Whole workflow', 'Median days the clock was running, for workflows finished in the period. Time on hold is left out.', { format: 'days' }),
+    m('sl_hold', 'Median days on hold', 'Finished Times', 'Median', 'Hold Days', 'Level=Whole workflow', 'Median days spent waiting on someone else, for workflows finished in the period.', { format: 'days' }),
+    m('sl_step', 'Median days in a step', 'Finished Times', 'Median', 'Team Days', 'Level=Step; Clock=Running', 'Median days a team had a record before passing it on.', { format: 'days' }),
+    m('sl_count', 'Records finished', 'Finished Times', 'Count', 'Record ID', 'Level=Whole workflow', 'Workflows that finished their workflow in the period.'),
     m('hl_overspent_n', 'Overspent closed awards', 'Award Summary', 'Count', 'Proposal Key', 'Financial Status=Closed; Overspent>0', 'Closed awards that spent more than their budget.', { yearField: 'Ended FY' })
   ];
   // A Ratio's numerator is the measure with the same filters and value; the ones above borrow these.
@@ -1833,7 +2786,7 @@ Engine.colors = (function () {
  */
 Engine.aicopy = (function () {
   var U = Engine.util;
-  var VERSION = 1;
+  var VERSION = 2;
 
   /**
    * DATA columns. src: the Data Hub field it comes from on each tab (missing = blank on that dataset).
@@ -1864,16 +2817,22 @@ Engine.aicopy = (function () {
     { name: 'Instrument Type', src: { Awards: 'Instrument Type', Submissions: 'Instrument Type' }, d: 'Grant, contract, cooperative agreement and so on.' },
     { name: 'Award Type', src: { Awards: 'Award Type' }, d: 'Increment type: initial, continuation, supplement, no-cost extension and so on.' },
     { name: 'Submission Type', src: { Submissions: 'Submission Type' }, d: 'New, resubmission, renewal and so on.' },
-    { name: 'Status', src: { Awards: 'Status', Submissions: 'Status' }, d: 'Current proposal status.' },
-    { name: 'Is NCE', src: { Awards: 'Is NCE' }, d: 'Yes for no-cost extensions, which are left out of counts and medians.' },
+    { name: 'Status', src: { Awards: 'Status', Submissions: 'Status' }, d: 'Current status, from Status History.' },
+    { name: 'Sub-status', src: { Awards: 'Sub-status', Submissions: 'Sub-status' }, d: 'Current sub-status, when the system has them.' },
+    { name: 'Is NCE', src: { Awards: 'Is NCE' }, d: 'Yes for no-cost extensions.' },
+    { name: 'Is Counted', src: { Awards: 'Is Counted', Submissions: 'Is Counted' }, d: 'Yes, No, Separately (pre-proposals) or Not defined (missing from the Statuses document, so not counted). The Statuses document decides.' },
+    { name: 'Include Dollars', src: { Awards: 'Include Dollars', Submissions: 'Include Dollars' }, d: 'Yes when the amount is part of award dollars or the amount requested.' },
+    { name: 'Outcome', src: { Submissions: 'Outcome' }, d: 'Won, Not won, Undecided or Leave out (such as withdrawn).' },
+    { name: 'Decided', src: { Submissions: 'Decided' }, d: 'Yes once a submission is won or not won. The success rate uses only these.' },
+    { name: 'Is Original', src: { Submissions: 'Is Original' }, d: 'Yes for counted submissions that are not supplements.' },
     { name: 'Is New', src: { Awards: 'Is New' }, d: 'Yes for the first increment of a new award.' },
-    { name: 'Was Awarded', src: { Submissions: 'Was Awarded' }, d: 'Yes when the proposal later received an award.' },
+    { name: 'Was Awarded', src: { Submissions: 'Was Awarded' }, d: 'Yes when the proposal has an award in Awards. For the success rate use Outcome.' },
     { name: 'Days to Award', src: { Submissions: 'Days to Award' }, d: 'Days from submission to the first award date.' },
     { name: 'Cost Category', src: { Expenditures: 'Cost Category' }, d: 'Expenditure category.' },
     { name: 'Cost Group', src: { Expenditures: 'Cost Group' }, d: 'Direct or Indirect (F&A).' },
-    { name: 'Is Cost Share', src: { Expenditures: 'Is Cost Share' }, d: 'Yes for institutional cost share, which the expenditure measures leave out.' },
+    { name: 'Is Cost Share', src: { Expenditures: 'Is Cost Share' }, d: 'Yes for institutional cost share, from the Cost Share file or from cost share projects. Every spending measure leaves it out except cost share spent.' },
     { name: 'Amount', src: { Awards: 'Amount', Submissions: 'Amount', Expenditures: 'Amount' }, d: 'Dollars: awarded, requested, or spent.' },
-    { name: 'Count', d: 'Awards: 1, or 0 for a no-cost extension. Submissions: 1. Expenditures: 0. A shortcut; the measures count rows.' }
+    { name: 'Count', d: 'Awards and submissions: 1, or 0 for a row that counts leave out. Expenditures: 0. A shortcut; the measures count rows.' }
   ];
   var NAMES = COLUMNS.map(function (c) { return c.name; });
   var TABS = ['Awards', 'Submissions', 'Expenditures'];
@@ -1929,6 +2888,14 @@ Engine.aicopy = (function () {
       var v = (input.tabs && input.tabs[t]) || [];
       counts[t] = 0;
       if (v.length < 2) return;
+      // Cost share kept in its own file joins the expenditure rows here, marked "Is Cost Share = Yes".
+      var cs = t === 'Expenditures' ? (input.tabs && input.tabs['Cost Share']) || [] : [];
+      if (cs.length > 1) {
+        var ch = cs[0].map(String), eh = v[0].map(String);
+        v = v.concat(cs.slice(1).filter(function (r) { return r.some(function (x) { return x !== ''; }); }).map(function (r) {
+          return eh.map(function (h) { if (h === 'Is Cost Share') return 'Yes'; var i = ch.indexOf(h); return i < 0 ? '' : r[i]; });
+        }));
+      }
       var c = idx(v[0]);
       var get = function (r, col) {
         if (col.name === 'College Name' || col.name === 'Department Name') {
@@ -1940,16 +2907,20 @@ Engine.aicopy = (function () {
         var i = c(col.src[t]);
         return i < 0 ? '' : r[i];
       };
-      var blank = function (r) { return r.every(function (x) { return x === '' || x === null || x === undefined; }); };
-      if (t !== 'Expenditures') {
-        var nce = c('Is NCE');
+      // Award history from before the first fiscal year completes budgets in the Data Hub; it is not part of the copy.
+      var fyc = c('Fiscal Year'), first = Number((input.settings || {}).firstFiscalYear) || 0;
+      var blank = function (r) {
+        return r.every(function (x) { return x === '' || x === null || x === undefined; }) || (fyc >= 0 && Number(r[fyc]) > 1900 && Number(r[fyc]) < first);
+      };
+      if (t === 'Awards' || t === 'Submissions') {
+        var nce = c('Is NCE'), cnt = c('Is Counted');
         v.slice(1).forEach(function (r, k) {
           if (blank(r)) return;
           rows.push(COLUMNS.map(function (col) {
             if (col.name === 'Dataset') return t;
             if (col.name === 'Data Hub row') return k + 2;
             if (col.name === 'Data Hub rows') return 1;
-            if (col.name === 'Count') return t === 'Awards' && nce >= 0 && U.text(r[nce]) === 'Yes' ? 0 : 1;
+            if (col.name === 'Count') return (cnt >= 0 ? U.text(r[cnt]) !== 'Yes' : t === 'Awards' && nce >= 0 && U.text(r[nce]) === 'Yes') ? 0 : 1;
             return get(r, col);
           }));
           counts[t]++;
@@ -2045,19 +3016,34 @@ Engine.aicopy = (function () {
     out = out.concat(section('Measures', ['Measure ID', 'Name', 'Description', 'Format', 'Dataset', 'Aggregation', 'Value column', 'Filters', 'Second measure', 'In this copy', 'How to work it out'],
       Object.keys(ms).filter(function (id) { return ms[id].on !== false; }).map(function (id) {
         var m = ms[id], how = recipe(m, ms);
-        return [id, m.name, m.description, m.format, m.dataset, m.agg, U.text(m.value).replace(/^=/, ''), m.filters, m.second,
+        if (m.dataset === 'Cost Share') return [id, m.name, m.description, m.format, m.dataset, m.agg, U.text(m.value), m.filters, '', 'No: included in exp_costshare', ''];
+        return [id, m.name, m.description, m.format, m.dataset, m.agg, U.text(m.value).replace(/^=/, ''), m.filters, /^ratio$/i.test(m.agg) ? m.second : '',
           how ? 'Yes' : 'No: see the dashboard (' + m.dataset + ')', how];
       })));
     out = out.concat(section('Notes', ['Topic', 'Note'], (input.notes || []).filter(function (n) { return n[0]; }).map(function (n) { return [U.text(n[0]), U.text(n[1])]; })));
     var ch = input.checks || [];
     out = out.concat(section('Checks', ch.length ? ch[0].map(String) : ['Check'], ch.slice(1).filter(function (r) { return r[0]; })));
-    var mo = input.monthly || [];
+    var mo = withCostShare(input.monthly || []);
     out = out.concat(section('Monthly Summary', mo.length ? mo[0].map(String) : ['Dataset'], mo.slice(1).filter(function (r) { return r[0]; })));
     var hiddenList = [];
     Object.keys(vis.hidden).forEach(function (t) { Object.keys(vis.hidden[t]).forEach(function (f) { hiddenList.push([t, f]); }); });
     out = out.concat(section('Hidden fields', ['Dataset', 'Field'], hiddenList));
     var w = out.reduce(function (n, r) { return Math.max(n, r.length); }, 1);
     return out.map(function (r) { var x = r.slice(); while (x.length < w) x.push(''); return x; });
+  }
+
+  /** Monthly Summary with the Cost Share file's rows added to the Expenditures rows, as DATA has them. */
+  function withCostShare(mo) {
+    if (mo.length < 2) return mo;
+    var c = idx(mo[0]), cs = {}, k = function (r) { return r[c('Fiscal Year')] + '|' + r[c('Fiscal Month')]; };
+    mo.slice(1).forEach(function (r) { if (r[0] === 'Cost Share') cs[k(r)] = r; });
+    return [mo[0]].concat(mo.slice(1).filter(function (r) { return r[0] !== 'Cost Share'; }).map(function (r) {
+      var x = r[0] === 'Expenditures' && cs[k(r)];
+      if (!x) return r;
+      var o = r.slice();
+      ['Rows', 'Amount', 'Cost Share'].forEach(function (n) { o[c(n)] = Math.round(((Number(r[c(n)]) || 0) + (Number(x[c(n)]) || 0)) * 100) / 100; });
+      return o;
+    }));
   }
 
   /** Read GUIDE back into sections: { About: [[...]], Measures: [header, ...rows], ... }. */
@@ -2144,7 +3130,7 @@ Engine.dash = (function () {
       }
     }
     DIMS.forEach(function (d) {
-      if (opts.skipDim === d.id) return;
+      if (opts.skipDim === d.id || opts.noDims) return;
       if (hasField(L, tab, d.field)) out.push([L.range(tab, d.field), '$C$' + d.row]);
     });
     MS.parseFilters(meas.filters).forEach(function (fl) { out.push([L.range(tab, fl.field), MS.criterion(fl)]); });
@@ -2170,11 +3156,25 @@ Engine.dash = (function () {
     return out;
   }
 
+  /** The same extra conditions, pointed at the same fields of another tab. */
+  function onTab(opts, L, from, to) {
+    if (!opts || !opts.extra) return opts;
+    var fields = L.tabs[from];
+    return Object.assign({}, opts, { extra: opts.extra.map(function (p) {
+      var f = fields.filter(function (x) { return L.range(from, x) === p[0]; })[0];
+      return f && L.has(to, f) ? [L.range(to, f), p[1]] : p;
+    }) });
+  }
+
   /** Formula for one measure value. */
   function cell(meas, all, L, yearCell, opts) {
     var tab = meas.dataset;
     switch (meas.agg) {
-      case 'Sum': return '=' + X.ifs('SUMIFS', L.range(tab, meas.value), pairs(meas, L, yearCell, opts));
+      case 'Sum': {
+        // A second measure is added: cost share from its own file, on top of cost share inside Expenditures.
+        var other = meas.second && all[meas.second], plus = other ? cell(other, all, L, yearCell, onTab(opts, L, tab, other.dataset)).slice(1) : '';
+        return '=' + X.ifs('SUMIFS', L.range(tab, meas.value), pairs(meas, L, yearCell, opts)) + (plus ? '+' + plus : '');
+      }
       case 'Count': {
         var p = pairs(meas, L, yearCell, opts);
         var v = L.range(tab, meas.value);
@@ -2337,7 +3337,7 @@ Engine.dash = (function () {
  */
 Engine.download = (function () {
   var U = Engine.util;
-  var TABS = ['Awards', 'Submissions', 'Expenditures', 'Projects', 'Award Summary', 'Org Map', 'Fund List'];
+  var TABS = ['Awards', 'Submissions', 'Expenditures', 'Cost Share', 'Projects', 'Award Summary', 'Org Map', 'Fund List', 'Statuses', 'Types', 'Finished Times'];
   var DIM_FIELDS = { college: 'College Code', department: 'Department Code', sponsor: 'Sponsor', pi: 'PI',
     fundingSource: 'Funding Source', type: 'Research Group', costGroup: 'Cost Group' };
 
@@ -2423,13 +3423,15 @@ Engine.workbook = (function () {
     var lists = [];
     Engine.settings.DEFS.forEach(function (d) {
       var v = settings[d.id];
-      var shown = d.type === 'yesno' ? (v ? 'Yes' : 'No') : d.type === 'list' ? (v || []).join(', ') : v;
+      var shown = d.type === 'yesno' ? (v ? 'Yes' : 'No') : d.type === 'list' ? (v || []).join(', ') : d.type === 'asof' ? (v || 'Today') :
+        d.type === 'firstyear' && settings.firstFiscalYearAuto ? 'Auto' : v;
       rows.push([d.name, shown, d.help, d.group]);
       var r = rows.length;
       if (d.type === 'list') lists.push({ id: d.id, row: r, items: v || [] });
       else names[Engine.formulas.settingName(d.id)] = 'Settings!$B$' + r;
     });
-    rows.push(['Today (used by formulas)', platform === 'values' && today ? today : '=TODAY()', 'Active awards, ending soon and spending pace use this date.', 'Internal']);
+    var asOf = names.CFG_asOf.replace('Settings!', '');
+    rows.push(['Today (used by formulas)', platform === 'values' && today ? today : '=IF(ISNUMBER(' + asOf + '),' + asOf + ',TODAY())', 'Active awards, ending soon and spending pace use this date.', 'Internal']);
     names.CFG_today = 'Settings!$B$' + rows.length;
     // Lists: one column each from F, items in rows 2–41.
     var width = LIST_COL - 1 + lists.length;
@@ -2464,6 +3466,7 @@ Engine.workbook = (function () {
     tabs['Award Summary'] = Engine.summaries.AWARD_HEADERS;
     tabs['Monthly Summary'] = Engine.summaries.MONTHLY_HEADERS;
     tabs['Data Quality'] = ['Unmapped status', 'Records'];
+    tabs['Finished Times'] = Engine.workflows.FINISHED_HEADERS;
     var L = Engine.formulas.layout(tabs);
 
     M.DATASETS.forEach(function (ds) {
@@ -2493,7 +3496,7 @@ Engine.workbook = (function () {
 
     // Monthly Summary over the loaded fiscal years.
     var through = opts.dataThrough || null;
-    ['awards', 'submissions', 'expenditures'].forEach(function (id) {
+    ['awards', 'submissions', 'expenditures', 'costshare'].forEach(function (id) {
       if (!prepared[id] || opts.dataThrough) return;
       var d = Engine.load.latestDate(prepared[id], id);
       if (d && (!through || d > through)) through = d;
@@ -2504,10 +3507,10 @@ Engine.workbook = (function () {
     sheets.push({ name: 'Monthly Summary', rows: Engine.summaries.monthlyRows(years, settings, L), hidden: true, freeze: 1, moneyCols: [6, 7, 8, 9] });
 
     // Data Quality starts with the unmapped-status column (filled by the platform after loading Status).
-    sheets.push({ name: 'Data Quality', rows: [['Statuses missing from the Workflows table', ''], ['Unmapped status', 'Records']], hidden: true });
+    sheets.push({ name: 'Data Quality', rows: [['Statuses not in the Statuses document', ''], ['Unmapped status', 'Records']], hidden: true });
 
     // Checks.
-    var chks = Engine.checks.auto(L, {}, config);
+    var chks = Engine.checks.auto(L, {}, config, settings, opts.snapshots, opts.measures || Engine.measures.defaults(), opts.statusesProblem);
     sheets.push({ name: 'Checks', rows: Engine.checks.rows(chks), freeze: 1 });
 
     // Dashboard formula tabs.
@@ -2551,22 +3554,29 @@ Engine.template = (function () {
   var TABS = [
     { name: 'Start Here', kind: 'guide', hidden: false, purpose: 'What this workbook is, how to set it up and how to use it.' },
     { name: 'Settings', kind: 'config', hidden: false, purpose: 'Institution, branding, fiscal year, export folders and presets, counting rules, schedule.' },
-    { name: 'Data Dictionary', kind: 'config', hidden: false, purpose: 'Every field of every dataset: your column names, types, formulas; then Workflows and Notes.' },
+    { name: 'Data Dictionary', kind: 'config', hidden: false, purpose: 'Every field of every dataset: your column names, types, formulas; then Notes.' },
     { name: 'Measures', kind: 'config', hidden: false, purpose: 'Every number on the dashboard, with its definition and any service-level target.' },
     { name: 'Charts', kind: 'config', hidden: false, purpose: 'Every chart: its page, order, measure, breakdown and caption.' },
     { name: 'Checks', kind: 'derived', hidden: false, purpose: 'Automatic checks (PASS / REVIEW / FAIL) after every load.' },
     { name: 'Awards', kind: 'data', hidden: false, purpose: 'Award increments from the proposal system.' },
     { name: 'Submissions', kind: 'data', hidden: false, purpose: 'Proposal submissions.' },
     { name: 'Expenditures', kind: 'data', hidden: false, purpose: 'Spending on sponsored projects.' },
-    { name: 'Projects', kind: 'data', hidden: false, purpose: 'Financial-system projects and their awards.' },
+    { name: 'Projects', kind: 'data', hidden: false, purpose: 'Financial-system projects and their awards (built from Expenditures when there is no Projects export).' },
+    { name: 'ID List', kind: 'data', hidden: false, purpose: 'Optional: which proposal each award number belongs to.' },
     { name: 'Org Map', kind: 'data', hidden: false, purpose: 'Departments and colleges.' },
+    { name: 'Org Map Additions', kind: 'config', hidden: false, purpose: 'Departments your exports use that the Org Map file does not have, typed by hand. Added to the Org Map on each load.' },
     { name: 'Fund List', kind: 'data', hidden: false, purpose: 'Optional: fund descriptions (cost share).' },
-    { name: 'Status', kind: 'data', hidden: false, purpose: 'Optional: today\'s status report, for service levels.' },
+    { name: 'Cost Share', kind: 'data', hidden: false, purpose: 'Optional: institutional cost share spending, from its own file.' },
+    { name: 'Statuses', kind: 'data', hidden: false, purpose: 'From your Statuses document: what each status means and whether it counts. Edit the document, not this tab.' },
+    { name: 'Types', kind: 'data', hidden: false, purpose: 'From your Statuses document: which submission and award types count.' },
+    { name: 'Workflows', kind: 'data', hidden: false, purpose: 'From your Statuses document: workflow steps, teams and target days.' },
+    { name: 'Status History', kind: 'data', hidden: false, purpose: 'Every status each record has had, with dates.' },
+    { name: 'Year-End Snapshots', kind: 'config', hidden: false, purpose: 'The figures of each fiscal year as they stood when you saved them (Data Hub › Save year-end snapshot…).' },
     { name: 'Data Quality', kind: 'derived', hidden: true, purpose: 'Rows to fix in the source systems.' },
     { name: 'Award Summary', kind: 'derived', hidden: true, purpose: 'One row per award: budget, spending, status, pace.' },
     { name: 'Monthly Summary', kind: 'derived', hidden: true, purpose: 'Totals by dataset, fiscal year and month, for reconciliation.' },
     { name: 'Status Tracking', kind: 'derived', hidden: true, purpose: 'Records waiting in each workflow area today.' },
-    { name: 'Finished Times', kind: 'derived', hidden: true, purpose: 'Time each record spent in each area (builds up from go-live).' },
+    { name: 'Finished Times', kind: 'derived', hidden: true, purpose: 'Time each record spent in each workflow step, worked out from Status History.' },
     { name: 'Log', kind: 'derived', hidden: true, purpose: 'Every load, refresh and setting change.' }
   ];
 
@@ -2574,16 +3584,24 @@ Engine.template = (function () {
 
   var NOTE_HEADERS = ['Topic', 'Note', 'Applies to'];
   var NOTES = [
-    ['Counting', 'Award and submission counts are increments. No-cost extensions are left out of counts, medians and size brackets.', 'Awards'],
+    ['What counts', 'The Statuses document decides which statuses and types count (tabs Statuses and Types). A status or type that is not in it is not counted, and Checks says so.', 'All'],
+    ['Changing a rule', 'To change what counts without changing past numbers, end the old row with "Effective to" and add a new row with "Effective from". Each record keeps the rule in effect on its submission or award date.', 'All'],
+    ['Current status', 'Always the latest entry in Status History, up to the as-of date. The status columns of Awards and Submissions are used only until there is a Status History file.', 'All'],
+    ['Award counts', 'Award counts are increments, for the award types that count.', 'Awards'],
+    ['Success rate', 'Won ÷ (won + not won). Proposals awaiting a decision and withdrawn proposals are left out.', 'Submissions'],
+    ['Pre-proposals', 'Counted apart from proposals, so a pre-proposal and its full proposal are never counted as two proposals.', 'Submissions'],
+    ['Days to award', 'The submission types the Types tab includes. Supplements often come after the first award, which would give negative days.', 'Submissions'],
+    ['Submission PI', 'Submissions keep the PI on the proposal record. Awards and spending use the award\'s current PI.', 'All'],
     ['Research', 'Research combines Research-Basic, Research-Applied and Research-Development, as the HERD Survey does.', 'All'],
-    ['Cost share', 'Cost share spending is left out of the expenditure pages and shown separately on the Executive Overview.', 'Expenditures'],
+    ['Cost share', 'Cost share is never added to sponsored spending. It is shown separately on the Executive Overview, from the Cost Share file (or from cost share projects in Expenditures).', 'Expenditures'],
     ['Indirect costs', 'Indirect = the F&A categories on Settings. Direct = every other category. Effective rate = indirect ÷ direct, excluding cost share.', 'Expenditures'],
     ['Award details on spending', 'Spending takes its sponsor, PI, funding source and college from the award\'s latest increment.', 'Expenditures'],
     ['Award budget', 'An award\'s budget is the total of its increments awarded to date.', 'Portfolio Health'],
     ['Closed awards', 'An award is closed when all of its non-cost-share projects are closed in the financial system (after the final invoice).', 'Portfolio Health'],
     ['Unspent and overspent', 'Only closed awards count. Balances under the Settings minimum are ignored. Grouped by the fiscal year the award ended.', 'Portfolio Health'],
+    ['Year-end snapshots', 'Pages always show live numbers. A snapshot keeps a year as it was reported, and Checks shows what has changed since.', 'All'],
     ['Periods', 'Every period compares the same fiscal months across years. A period still running is labeled "to date".', 'All'],
-    ['Service levels', 'Days count the whole time in an area, holds included. Calendar days unless "Count business days" is Yes.', 'Service levels']
+    ['Service levels', 'Targets count the days a team had the record. Time on hold is tracked separately. Calendar days unless "Count business days" is Yes.', 'Service levels']
   ];
 
   /** Start Here: [text, style] rows. style: title | h | p | step | small. */
@@ -2627,6 +3645,7 @@ Engine.template = (function () {
     chk(su.branding, 'Branding: your institution\'s name, office, contact, logo and colors (Set up › Branding).');
     chk(su.fiscal, 'Fiscal year: the month it starts and the first year to load (Set up › Fiscal year).');
     chk(su.folder, 'Exports folder: the Google Drive folder your exports land in, and which file is which (Set up › Data).');
+    chk(su.statuses, 'Statuses document: which statuses and types count, and your workflow steps, in a spreadsheet you own (made from Statuses template.xlsx, in the exports folder).');
     chk(su.orgMap, 'Org Map: every department with its college, so pages can roll up by college (Set up › Org Map).');
     chk(su.loaded, 'First load: reads every export and builds the summaries, checks and dashboard tabs (Set up › Load; 20–70 minutes).');
     chk(su.schedule, 'Morning refresh: loads new exports each morning (Set up › Schedule).');
@@ -2646,7 +3665,7 @@ Engine.template = (function () {
     how('Load new exports now', 'Drop the files in the exports folder, then Data Hub › Load all exports now. To reload one export only, use Data Hub › Reload one export…. A large load runs in the background; Data Hub › Load status shows how far it has got.');
     how('Update the Data Hub to a new version', 'Data Hub › Check for updates says whether a new version is out (Start Here also shows it). Data Hub › Install update… installs it: it saves a backup of the current code, installs the new code and republishes the dashboard at the same address. Data Hub › Undo last update puts the old code back. The first time, turn on the Google Apps Script API for your account at script.google.com/home/usersettings. Your data and settings are never touched.');
     how('Rename, re-caption, reorder or hide a chart', 'On the Charts tab, change its Title, Caption or Order, or set On to No. The dashboard shows the change after the next refresh (Data Hub › Refresh summaries and checks).');
-    how('Change how a number is worked out', 'On the Measures tab, change the measure\'s Filters (for example "Is NCE=No"), its Description or its target. Every chart and tile that uses it changes with it, and so does the AI copy.');
+    how('Change how a number is worked out', 'On the Measures tab, change the measure\'s Filters (for example "Is Counted=Yes"), its Description or its target. Every chart and tile that uses it changes with it, and so does the AI copy.');
     how('Load a column the export has but the Data Hub does not', 'On the Data Dictionary, add a row: the Dataset, a Standard field name of your choosing, the export\'s column header under "Your column name", and its Type (text, number, money or date). It loads from the next load on and can be used in Measures filters.');
     how('Add a whole new dataset (for example advance accounts, closeouts or receivables)', 'On the Data Dictionary, add one row per column with a new name in the Dataset column (for example "Receivables"). Under Key, mark the column that holds the date (Date), the dollars (Amount), the record number (Record ID), and the award number (Award) or the department (Department) if it has them. Put the export in the exports folder with the dataset\'s name in its file name (or set "<Dataset> file name contains" on Settings), and load it. The Data Hub adds Fiscal Year, college, department, sponsor and PI columns, two measures and three charts. If the name matches a "Coming soon" card (Advance Accounts, Closeouts, Receivables), its charts take that card\'s place; otherwise they appear on a "More data" page.');
     how('Add a chart', 'On the Charts tab, add a row with a new Chart ID: the Page (as titled on the dashboard), a Title, the Measures (IDs from the Measures tab, separated by commas) and a Chart style: tiles, bars-years, stack-years, lines-cumulative, month-columns, heatmap or dot-bars. For dot-bars, write "by" and a column under Formula block (for example "by Sponsor") and a number under Top N. Then Data Hub › Refresh summaries and checks.');
@@ -2682,10 +3701,11 @@ Engine.template = (function () {
   function scan(files, settings) {
     var out = [];
     Engine.model.DATASETS.forEach(function (ds) {
+      if (ds.from) return; // another tab of a file already listed
       var text = Engine.util.nameKey(settings['file_' + ds.id]);
-      var matches = text ? files.filter(function (f) { return Engine.util.nameKey(f.name).indexOf(text) >= 0; }) : [];
-      var f = matches[0] || null;
-      var row = { dataset: ds.id, tab: ds.tab, optional: !!ds.optional, file: f ? f.name : '', matches: matches.length, preset: '', missing: [], found: {} };
+      var matches = text ? Engine.files.matching(ds.id, files, settings) : [];
+      var f = Engine.files.newest(matches);
+      var row = { dataset: ds.id, tab: ds.tab, optional: !!ds.optional || !!ds.derivable, derivable: !!ds.derivable, file: f ? f.name : '', matches: matches.length, preset: '', missing: [], found: {} };
       if (f && f.headers) {
         var chosen = settings['preset_' + ds.id];
         var p = chosen && chosen !== 'Custom' ? Engine.presets.byId(chosen) : null;
@@ -2778,23 +3798,23 @@ Engine.pages = (function () {
           { id: 'ov_cs', block: 'tiles', style: 'bars-years', row: 'exp_costshare', title: 'Cost share spent', caption: 'Institutional cost share on sponsored projects, same months each year.', measure: 'exp_costshare' },
           { id: 'ov_awd_progress', block: 'awd_months', style: 'lines-cumulative', title: 'Awards received through the year', caption: 'Running total of award dollars from the first month of the fiscal year.', measure: 'awd_amount', follows: 'No (whole year)' },
           { id: 'ov_sub_progress', block: 'sub_months', style: 'lines-cumulative', title: 'Proposals submitted through the year', caption: 'Running count of submissions from the first month of the fiscal year.', measure: 'sub_count', follows: 'No (whole year)' },
-          { id: 'ov_busy', block: 'busy', style: 'heatmap', title: 'Busy months: award increments received each month', caption: 'Darker means more award increments. No-cost extensions are not counted.', measure: 'awd_count', follows: 'No (whole year)' },
+          { id: 'ov_busy', block: 'busy', style: 'heatmap', title: 'Busy months: award increments received each month', caption: 'Darker means more award increments. The Statuses document says which award types count.', measure: 'awd_count', follows: 'No (whole year)' },
           { id: 'ov_top', block: 'top_sponsors:top', style: 'dot-bars', title: 'Top 10 sponsors by awards received', caption: 'Ranked by the current year. Bars are this year; dots are the same months of earlier years.', measure: 'awd_amount' }
         ]
       },
       {
         id: 'Submissions', title: 'Proposal Submissions',
         blocks: [
-          { id: 'tiles', type: 'years', measures: ['sub_count', 'sub_amount', 'sub_awarded', 'sub_success', 'sub_days'] },
+          { id: 'tiles', type: 'years', measures: ['sub_count', 'sub_amount', 'sub_awarded', 'sub_decided', 'sub_undecided', 'sub_success', 'sub_days', 'pre_count'] },
           { id: 'by_college', type: 'categories', measure: 'sub_count', field: 'College Code', values: vals(c, 'Org Map|College Code') },
           { id: 'by_source', type: 'categories', measure: 'sub_amount', field: 'Funding Source', values: vals(c, 'Submissions|Funding Source') },
           { id: 'sub_months', type: 'months', measure: 'sub_count' },
           { id: 'top_sponsors', type: 'top', measure: 'sub_amount', field: 'Sponsor', candidates: vals(c, 'Submissions|Sponsor'), n: 10 }
         ],
         charts: [
-          { id: 'sb_tiles', block: 'tiles', style: 'tiles', title: 'Key figures', measure: 'sub_count, sub_amount, sub_success, sub_days' },
+          { id: 'sb_tiles', block: 'tiles', style: 'tiles', title: 'Key figures', measure: 'sub_count, sub_amount, sub_success, sub_undecided, sub_days' },
           { id: 'sb_years', block: 'tiles', style: 'bars-years', row: 'sub_count', title: 'Submissions by fiscal year', caption: 'Count of proposals submitted in the same months of each year.', measure: 'sub_count' },
-          { id: 'sb_success', block: 'tiles', style: 'bars-years', row: 'sub_success', title: 'Success rate by fiscal year submitted', caption: 'Share of submissions whose proposal later received an award. Recent years rise as decisions come in.', measure: 'sub_success' },
+          { id: 'sb_success', block: 'tiles', style: 'bars-years', row: 'sub_success', title: 'Success rate by fiscal year submitted', caption: 'Won, out of those decided (won or not won). Proposals still awaiting a decision and withdrawn ones are left out.', measure: 'sub_success' },
           { id: 'sb_college', block: 'by_college', style: 'dot-bars', title: 'Submissions by college', caption: 'Current year, with dots for the same months of earlier years.', measure: 'sub_count' },
           { id: 'sb_source', block: 'by_source', style: 'dot-bars', title: 'Amount requested by funding source', caption: 'Current year, with dots for earlier years.', measure: 'sub_amount' },
           { id: 'sb_progress', block: 'sub_months', style: 'lines-cumulative', title: 'Proposals submitted through the year', caption: 'Running count from the first month of the fiscal year.', measure: 'sub_count', follows: 'No (whole year)' },
@@ -2813,10 +3833,10 @@ Engine.pages = (function () {
         ],
         charts: [
           { id: 'aw_tiles', block: 'tiles', style: 'tiles', title: 'Key figures', measure: 'awd_amount, awd_count, awd_new, awd_median' },
-          { id: 'aw_type', block: 'by_type', style: 'stack-years', title: 'Award dollars by fiscal year and program type', caption: 'Research combines Basic, Applied and Development, as in the HERD Survey. No-cost extensions are not counted.', measure: 'awd_amount' },
+          { id: 'aw_type', block: 'by_type', style: 'stack-years', title: 'Award dollars by fiscal year and program type', caption: 'Research combines Basic, Applied and Development, as in the HERD Survey.', measure: 'awd_amount' },
           { id: 'aw_source', block: 'by_source', style: 'share-years', title: 'Funding source mix', caption: 'Share of award dollars, same months each year.', measure: 'awd_amount' },
           { id: 'aw_college', block: 'by_college', style: 'dot-bars', title: 'Awards by college', caption: 'Current year, with dots for earlier years. Click a college to focus the page on it.', measure: 'awd_amount' },
-          { id: 'aw_sizes', block: 'sizes', style: 'bars-current', title: 'Award size', caption: 'Number of award increments in each size bracket this year. No-cost extensions are not counted.', measure: 'awd_count' },
+          { id: 'aw_sizes', block: 'sizes', style: 'bars-current', title: 'Award size', caption: 'Number of award increments in each size bracket this year, for the award types that count.', measure: 'awd_count' },
           { id: 'aw_pis', block: 'top_pis:top', style: 'dot-bars', title: 'Top 10 principal investigators by award dollars', caption: 'Ranked by the current year. The PI is the one named on each increment.', measure: 'awd_amount' }
         ]
       },
@@ -2854,7 +3874,11 @@ Engine.pages = (function () {
           { id: 'under_dept', type: 'top', measure: 'hl_unspent', field: 'Department Code', candidates: vals(c, 'Award Summary|Department Code'), n: 10 },
           { id: 'under_sponsor', type: 'top', measure: 'hl_unspent', field: 'Sponsor', candidates: vals(c, 'Award Summary|Sponsor'), n: 10 },
           { id: 'over_list', type: 'rank', dataset: 'Award Summary', sortField: 'Overspent', filters: 'Financial Status=Closed; Overspent>0',
-            columns: ['Award ID', 'Title', 'PI', 'Sponsor', 'College Code', 'Department Code', 'Latest End', 'Budget', 'Spent', 'Overspent'], n: 15 }
+            columns: ['Award ID', 'Title', 'PI', 'Sponsor', 'College Code', 'Department Code', 'Latest End', 'Budget', 'Spent', 'Overspent'], n: 15 },
+          { id: 'finish', type: 'categories', measure: 'sl_days', field: 'Type', values: vals(c, 'Finished Times|Type') },
+          { id: 'finish_team', type: 'categories', measure: 'sl_team', field: 'Type', values: vals(c, 'Finished Times|Type') },
+          { id: 'finish_hold', type: 'categories', measure: 'sl_hold', field: 'Type', values: vals(c, 'Finished Times|Type') },
+          { id: 'step_team', type: 'categories', measure: 'sl_step', field: 'Team', values: vals(c, 'Finished Times|Team') }
         ],
         charts: [
           { id: 'hl_tiles', block: 'now', style: 'tiles-now', title: 'Today', measure: 'hl_active, hl_end30, hl_end60, hl_end90, hl_behind', follows: 'No (today)' },
@@ -2866,7 +3890,8 @@ Engine.pages = (function () {
           { id: 'hl_under_dept', block: 'under_dept:top', style: 'dot-bars', title: 'Unspent by department (top 10)', caption: 'Ranked by the current year; dots are earlier years.', measure: 'hl_unspent' },
           { id: 'hl_under_sponsor', block: 'under_sponsor:top', style: 'dot-bars', title: 'Unspent by sponsor (top 10)', caption: 'Ranked by the current year; dots are earlier years.', measure: 'hl_unspent' },
           { id: 'hl_over', block: 'over_list', style: 'table', title: 'Overspent closed awards', caption: 'Spending above the awarded budget, all years.', measure: 'Award Summary' },
-          { id: 'hl_sla', block: '', style: 'aging', title: 'Service levels: items waiting in each area today', caption: 'From the daily status report and your Workflows table. Days count from when the item entered the area, holds included.', measure: 'Status Tracking', follows: 'No (today)', needs: ['Status Tracking'] },
+          { id: 'hl_sla', block: '', style: 'aging', title: 'Service levels: items waiting in each area today', caption: 'From Status History and your Workflows. Targets count only the days a team had the item; time on hold is shown apart.', measure: 'Status Tracking', follows: 'No (today)', needs: ['Status Tracking'] },
+          { id: 'hl_finish', block: 'finish', style: 'dot-bars', title: 'Median days to finish, by type', caption: 'From the first workflow status to the last (for example, award received to awarded), for initial awards, supplements, continuations and so on. Builds up from go-live.', measure: 'sl_days', needs: ['Finished Times'] },
           // Placeholders: shown as "Coming soon" until their exports are part of the Data Hub.
           { id: 'hl_advance', block: '', style: 'coming-soon', title: 'Advance spending accounts', caption: 'Accounts opened so work can start before the award arrives: how long each has been open and how much has been spent.', needs: ['Advance Accounts'] },
           { id: 'hl_closeout', block: '', style: 'coming-soon', title: 'Award closeouts', caption: 'Awards past their end date with final reports and invoices due, by days until due and days overdue.', needs: ['Closeouts'] },
@@ -3012,7 +4037,7 @@ Engine.custom = (function () {
     if (R.Date && !has(f, 'Fiscal Year')) f.push(calc('Fiscal Year', 'number', '=IF([[' + R.Date + ']]="","",YEAR([[' + R.Date + ']])+IF(' + fsm + '=1,0,IF(MONTH([[' + R.Date + ']])>=' + fsm + ',1,0)))', 'From ' + R.Date + '.'));
     if (R.Date && !has(f, 'Fiscal Month')) f.push(calc('Fiscal Month', 'number', '=IF([[' + R.Date + ']]="","",MOD(MONTH([[' + R.Date + ']])-' + fsm + '+12,12)+1)', 'From ' + R.Date + '.'));
     if (R.Award && !has(f, 'Proposal Key')) {
-      f.push(calc('Proposal Key', 'text', '=IF([[' + R.Award + ']]="","",IF(<<joinOnBase>>="Yes",LEFT([[' + R.Award + ']],MIN(FIND("-",[[' + R.Award + ']]&"-"),FIND(".",[[' + R.Award + ']]&"."))-1),[[' + R.Award + ']]&""))', 'The award this row belongs to.'));
+      f.push(calc('Proposal Key', 'text', '=IF([[' + R.Award + ']]="","",IF(ISNUMBER(MATCH([[' + R.Award + ']]&"",{{ID List|Proposal ID}},0)),[[' + R.Award + ']]&"",' + Engine.model.BASE(R.Award) + '))', 'The award this row belongs to.'));
     }
     var AS = function (fld, dflt) { return '=IFERROR(INDEX({{Award Summary|' + fld + '}},MATCH([[Proposal Key]],{{Award Summary|Proposal Key}},0)),' + dflt + ')'; };
     if (R.Department) {

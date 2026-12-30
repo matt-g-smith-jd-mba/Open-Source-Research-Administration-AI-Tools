@@ -1,0 +1,14 @@
+Record,System type,Category,Counts,Include dollars,Include in days to award,Effective from,Effective to,Notes
+Submission,New,Original,Yes,Yes,Yes,,,
+Submission,Resubmission,Resubmission,Yes,Yes,Yes,,,
+Submission,Renewal,Renewal,Yes,Yes,Yes,,,
+Submission,Supplement,Supplement,Yes,Yes,No,,,"Often comes after the first award, which would give negative days"
+Submission,Continuation,Continuation,No,No,No,,,
+Submission,Pre-Proposal,Pre-proposal,Separately,Yes,No,,,"Has its own count, so nothing is counted twice"
+Submission,No-Cost Extension,No-cost extension,No,No,No,,,
+Award,Initial,Original,Yes,Yes,,,,
+Award,Supplement,Supplement,Yes,Yes,,,,
+Award,Continuation,Continuation,Yes,Yes,,,,
+Award,No-Cost Extension,No-cost extension,No,Yes,,,,
+Award,Correction,Correction,No,Yes,,,,The dollars adjust an award that is already counted
+Award,No Cost Extension,No-cost extension,No,Yes,,,,Another spelling of the same type

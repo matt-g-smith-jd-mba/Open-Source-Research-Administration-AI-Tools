@@ -1,66 +1,58 @@
 /**
- * Workflows and service levels (current aging).
+ * Workflows and service levels, worked out from Status History.
  *
- * Each institution lists its workflows on the Data Dictionary's Workflows section, one row per status:
- *   Workflow | Status (exactly as exported) | Area | Hold reason | Target days for the area | Ends the workflow?
- * Statuses are grouped into areas. Each morning the current-status report is loaded; for each record the
- * Data Hub keeps the date it entered its current area, and keeps it while the record moves between statuses
- * inside that area. When a record leaves an area, its time there is saved (finished times, shown later).
+ * The Statuses document's Workflows tab lists each workflow's steps: the status (and sub-status), the team that has the
+ * record, whether the clock is running, on hold or stopped, and the target days. Every record's statuses are walked in
+ * order, so the times are the same however often the Data Hub is refreshed:
+ *   Status Tracking   the records in a step now, with the days there: total, with the team, and on hold
+ *   Finished Times    one row for every step that has ended, and one for every workflow that has finished
+ * An "area" is the dashboard status: the steps that share one are shown together.
  */
 Engine.workflows = (function () {
   var U = Engine.util;
 
-  var HEADERS = ['Workflow', 'Status', 'Area', 'Hold reason', 'Target days', 'Ends the workflow'];
-  var TRACK_HEADERS = ['Record ID', 'Workflow', 'Status', 'Status Date', 'Area', 'Hold reason', 'Area Entered', 'Days in Status', 'Days in Area', 'Age Group', 'Target days', 'Over Target', 'First Seen', 'Last Seen'];
-  var FINISHED_HEADERS = ['Record ID', 'Workflow', 'Area', 'Entered', 'Left', 'Days', 'How it left'];
+  var HEADERS = ['Workflow', 'Step', 'System status', 'System sub-status', 'Team', 'Clock', 'Waiting on', 'Target days', 'Next steps', 'Ends the workflow', 'Effective from', 'Effective to', 'Notes'];
+  var TRACK_HEADERS = ['Record ID', 'Action', 'Type', 'Workflow', 'Status', 'Sub-status', 'Status Date', 'Area', 'Team', 'Hold reason', 'Area Entered', 'Days in Status', 'Days in Area',
+    'Team Days', 'Hold Days', 'Age Group', 'Target days', 'Over Target', 'Status target days', 'Over Status Target', 'Workflow Entered', 'Timed by'];
+  var FINISHED_HEADERS = ['Record ID', 'Action', 'Type', 'Workflow', 'Level', 'Status', 'Sub-status', 'Team', 'Clock', 'Waiting on', 'Entered', 'Left', 'Days', 'Team Days', 'Hold Days',
+    'How it left', 'Timed by', 'Fiscal Year', 'Fiscal Month'];
+  var WHOLE = 'Whole workflow', STEP = 'Step';
 
-  /** Read the Workflows table into { byStatus: {statusKey: [entries]}, areas: {wf|area: {target}} , workflows: [] }. */
-  function parse(rows) {
-    var hdr = (rows[0] || []).map(U.key);
-    function ci(n, alt) { var i = hdr.indexOf(U.key(n)); return i >= 0 ? i : (alt !== undefined ? hdr.indexOf(U.key(alt)) : -1); }
-    var c = { wf: ci('Workflow'), st: ci('Status', 'Status (exactly as exported)'), area: ci('Area'), hold: ci('Hold reason', 'Hold reason (optional)'),
-      target: ci('Target days', 'Target days for the area (optional)'), ends: ci('Ends the workflow', 'Ends the workflow?') };
-    var byStatus = {}, areas = {}, wfs = [];
+  /** Read the Workflows tab. R: Engine.status.rules(...), which gives each status its dashboard name. */
+  function parse(rows, R) {
+    var hdr = (rows[0] || []).map(U.key), at = {}, byStatus = {}, areas = {}, wfs = [];
+    HEADERS.forEach(function (h) { at[h] = hdr.indexOf(U.key(h)); });
+    var g = function (r, n) { return at[n] < 0 ? '' : r[at[n]]; };
     for (var i = 1; i < rows.length; i++) {
-      var r = rows[i];
-      var st = U.text(r[c.st]);
+      var r = rows[i], st = U.text(g(r, 'System status'));
       if (!st) continue;
-      var e = { workflow: U.text(r[c.wf]) || 'Default', status: st, area: U.text(r[c.area]), hold: c.hold >= 0 ? U.text(r[c.hold]) : '',
-        target: c.target >= 0 ? U.num(r[c.target]) : null, ends: c.ends >= 0 && /^y/i.test(U.text(r[c.ends])) };
-      (byStatus[U.key(st)] = byStatus[U.key(st)] || []).push(e);
+      var f = U.date(g(r, 'Effective from')), t = U.date(g(r, 'Effective to')), rule = R && R.status(st, g(r, 'System sub-status'), f || undefined);
+      var e = { workflow: U.text(g(r, 'Workflow')) || 'Default', status: st, sub: U.text(g(r, 'System sub-status')), team: U.text(g(r, 'Team')), clock: U.text(g(r, 'Clock')) || 'Running',
+        waiting: U.text(g(r, 'Waiting on')), target: U.num(g(r, 'Target days')), ends: /^y/i.test(U.text(g(r, 'Ends the workflow'))), area: (rule && rule.dash) || st,
+        from: f ? f.getTime() : -8.64e15, to: t ? t.getTime() + 86399999 : 8.64e15, now: !t || t.getTime() >= Date.now() - 86400000 };
+      var k = Engine.status.nameKey(st);
+      (byStatus[k] = byStatus[k] || []).push(e);
       if (wfs.indexOf(e.workflow) < 0) wfs.push(e.workflow);
-      if (e.area) {
-        var ak = e.workflow + '|' + e.area;
-        var a = areas[ak] = areas[ak] || { workflow: e.workflow, area: e.area, target: null, order: Object.keys(areas).length };
-        if (e.target !== null && e.target !== undefined) a.target = e.target;
-      }
+      if (e.ends || e.clock === 'Stopped' || !e.now) continue;
+      var ak = e.workflow + '|' + e.area, a = areas[ak] = areas[ak] || { workflow: e.workflow, area: e.area, target: null, order: Object.keys(areas).length, main: 0 };
+      // The area's own target comes from its one running row without a sub-status.
+      if (!e.sub && e.clock === 'Running') { a.main++; a.target = a.main === 1 ? e.target : null; }
     }
     return { byStatus: byStatus, areas: areas, workflows: wfs };
   }
 
-  /** The Workflows entry for a status (and workflow, when the report gives one). */
-  function lookup(map, status, workflow) {
-    var list = map.byStatus[U.key(status)];
-    if (!list) return null;
-    if (workflow) {
-      var m = list.filter(function (e) { return U.key(e.workflow) === U.key(workflow); })[0];
-      if (m) return m;
-    }
-    return list[0];
+  /** The step for a status: the workflow the record is already in first, the sub-status's own row before the status's. */
+  function lookup(map, status, sub, workflow, when) {
+    var list = (map.byStatus[Engine.status.nameKey(status)] || []).filter(function (e) { return when === undefined || (e.from <= when && when <= e.to); });
+    if (!list.length) return null;
+    var k = Engine.status.nameKey(sub), nk = Engine.status.nameKey;
+    var exact = k ? list.filter(function (e) { return nk(e.sub) === k; }) : [], plain = list.filter(function (e) { return !e.sub; });
+    var pick = function (l) { return (workflow && l.filter(function (e) { return e.workflow === workflow; })[0]) || null; };
+    return pick(exact) || pick(plain) || exact[0] || plain[0] || null;
   }
 
   function days(from, to, settings) {
     return settings.businessDays ? U.businessDaysBetween(from, to, settings.holidays) : U.daysBetween(from, to);
-  }
-
-  function ageGroup(d, buckets) {
-    var b = buckets.map(Number);
-    var lo = 0;
-    for (var i = 0; i < b.length; i++) {
-      if (d <= b[i]) return lo + '–' + b[i] + ' days';
-      lo = b[i] + 1;
-    }
-    return 'Over ' + b[b.length - 1] + ' days';
   }
 
   function groups(buckets) {
@@ -69,98 +61,107 @@ Engine.workflows = (function () {
     out.push('Over ' + b[b.length - 1] + ' days');
     return out;
   }
+  function ageGroup(d, buckets) {
+    var b = buckets.map(Number), gs = groups(buckets);
+    for (var i = 0; i < b.length; i++) if (d <= b[i]) return gs[i];
+    return gs[b.length];
+  }
+  function bucketsOf(settings) { return settings.agingBuckets && settings.agingBuckets.length ? settings.agingBuckets : ['15', '30', '60']; }
 
   /**
-   * Process today's report.
-   * report: [{ id, workflow, status, date }] (one per record after de-duplication: increments of one record
-   *         carry the same status, so the first row of each record is kept).
-   * previous: tracking rows from yesterday (objects with TRACK_HEADERS keys), or [].
-   * Returns { tracking: [...], finished: [...], unmapped: [{status, count}], ambiguous: [...] }.
+   * Time every record.
+   * hist: Engine.status.index(...); map: parse(...); R: the rules; today: Date;
+   * dated: { id: [{ t, record: 'Award' | 'Submission', type }] }, used to name the type when the history has none.
    */
-  function snapshot(report, previous, map, today, settings) {
-    var prev = {};
-    (previous || []).forEach(function (p) { prev[U.text(p['Record ID'])] = p; });
-    var seen = {}, tracking = [], finished = [], unmapped = {};
-    var buckets = settings.agingBuckets && settings.agingBuckets.length ? settings.agingBuckets : ['15', '30', '60'];
-    report.forEach(function (r) {
-      var id = U.text(r.id);
-      if (!id || seen[id]) return;
-      seen[id] = true;
-      var e = lookup(map, r.status, r.workflow);
-      var p = prev[id];
-      var sdate = r.date instanceof Date ? r.date : (U.date(r.date) || today);
-      if (!e) { unmapped[r.status] = (unmapped[r.status] || 0) + 1; }
-      var area = e && !e.ends ? e.area : '';
-      var wf = e ? e.workflow : U.text(r.workflow);
-      var entered = '';
-      if (area) {
-        if (p && p['Area'] === area && p['Workflow'] === wf && p['Area Entered']) entered = U.date(p['Area Entered']) || sdate;
-        else entered = sdate;
-      }
-      // Leaving an area: save the finished time.
-      if (p && p['Area'] && (p['Area'] !== area || p['Workflow'] !== wf)) {
-        var pe = U.date(p['Area Entered']);
-        var left = sdate < (pe || sdate) ? today : sdate;
-        if (pe) finished.push({ 'Record ID': id, 'Workflow': p['Workflow'], 'Area': p['Area'], 'Entered': pe, 'Left': left,
-          'Days': days(pe, left, settings), 'How it left': area ? 'Moved to ' + area : (e && e.ends ? 'Finished (' + r.status + ')' : 'Moved on (' + r.status + ')') });
-      }
-      if (!area) return; // only records waiting in an area are tracked
-      var dS = days(sdate, today, settings), dA = days(entered, today, settings);
-      var a = map.areas[wf + '|' + area] || {};
-      var target = a.target === undefined ? null : a.target;
-      tracking.push({ 'Record ID': id, 'Workflow': wf, 'Status': r.status, 'Status Date': sdate, 'Area': area, 'Hold reason': e.hold,
-        'Area Entered': entered, 'Days in Status': dS, 'Days in Area': dA, 'Age Group': ageGroup(dA, buckets),
-        'Target days': target === null ? '' : target, 'Over Target': target === null ? '' : (dA > target ? 'Yes' : 'No'),
-        'First Seen': p && p['First Seen'] ? U.date(p['First Seen']) || today : today, 'Last Seen': today });
+  function run(hist, map, R, today, settings, dated) {
+    var tracking = [], finished = [], buckets = bucketsOf(settings), end = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+    var category = function (type, when) { var x = type && (R.type('Award', type, when) || R.type('Submission', type, when)); return x ? x.category : type; };
+    var typeNear = function (id, from, to) {
+      var list = (dated && (dated[id] || dated[U.baseId(id)])) || [], best = null;
+      list.forEach(function (x) { if (x.t < from - 7 * 86400000 || x.t > to + 14 * 86400000) return; var gap = Math.abs(x.t - to); if (!best || gap < best.gap) best = { gap: gap, x: x }; });
+      return best ? category(best.x.type, best.x.t) : '';
+    };
+    Object.keys(hist.by).forEach(function (id) {
+      var byAction = {}, order = [];
+      hist.by[id].forEach(function (e) { if (!byAction[e.action]) { byAction[e.action] = []; order.push(e.action); } byAction[e.action].push(e); });
+      order.forEach(function (action) {
+        var list = byAction[action], how = action ? 'Action number' : 'Date', named = '';
+        list.forEach(function (e) { if (e.type) named = e.type; });
+        var cur = null; // the workflow the record is in
+        var row = function (x) {
+          x['Record ID'] = id; x.Action = action; x.Workflow = cur.workflow; x['Timed by'] = how;
+          x.Type = named ? category(named, cur.start) : typeNear(id, cur.start, x.Left.getTime());
+          x['Fiscal Year'] = Engine.fiscal.year(x.Left, settings.fyStartMonth); x['Fiscal Month'] = Engine.fiscal.month(x.Left, settings.fyStartMonth);
+          finished.push(x);
+        };
+        list.forEach(function (e, i) {
+          var def = lookup(map, e.status, e.sub, cur && cur.workflow, e.t), at = U.date(e.date), next = list[i + 1], left = next ? U.date(next.date) : end;
+          if (!def || (cur && def.workflow !== cur.workflow)) cur = null; // moved on to something that is not in this workflow
+          if (!def) return;
+          if (def.ends) {
+            if (cur && !cur.partial && cur.timed) {
+              row({ Level: WHOLE, Status: e.status, 'Sub-status': e.sub, Team: '', Clock: '', 'Waiting on': '', Entered: cur.from, Left: at, Days: days(cur.from, at, settings), 'Team Days': cur.team, 'Hold Days': cur.hold, 'How it left': 'Finished (' + e.status + ')' });
+            }
+            cur = null;
+            return;
+          }
+          var first = /^First status seen/.test(e.source), guessed = /dated when seen$/.test(e.source);
+          if (!cur) cur = { workflow: def.workflow, start: e.t, from: at, team: 0, hold: 0, partial: first, timed: false, area: '', areaFrom: at, areaTeam: 0, areaHold: 0, step: null };
+          if (def.clock !== 'Stopped' && !cur.timed) { cur.timed = true; cur.from = at; }
+          if (cur.area !== def.area) { cur.area = def.area; cur.areaFrom = at; cur.areaTeam = 0; cur.areaHold = 0; }
+          var same = cur.step && cur.step.def === def, n = days(at, left, settings), run = def.clock === 'Running' ? n : 0, held = def.clock === 'On hold' ? n : 0;
+          if (!same) cur.step = { def: def, from: at, days: 0, guessed: guessed && first };
+          cur.step.days += n; cur.team += run; cur.hold += held; cur.areaTeam += run; cur.areaHold += held;
+          if (def.clock === 'Stopped') return;
+          if (next) {
+            var nd = lookup(map, next.status, next.sub, cur.workflow, next.t);
+            if (nd === def) return; // the same step set again: carry on counting
+            if (!cur.step.guessed) row({ Level: STEP, Status: e.status, 'Sub-status': e.sub, Team: def.team, Clock: def.clock, 'Waiting on': def.waiting, Entered: cur.step.from, Left: left, Days: cur.step.days,
+              'Team Days': def.clock === 'Running' ? cur.step.days : 0, 'Hold Days': def.clock === 'On hold' ? cur.step.days : 0, 'How it left': 'Moved to ' + next.status + (next.sub ? ' › ' + next.sub : '') });
+            return;
+          }
+          var a = map.areas[cur.workflow + '|' + def.area] || {}, dA = days(cur.areaFrom, end, settings), target = a.target === undefined ? null : a.target;
+          tracking.push({ 'Record ID': id, 'Action': action, 'Type': named ? category(named, cur.start) : typeNear(id, cur.start, end.getTime()), 'Workflow': cur.workflow, 'Status': e.status, 'Sub-status': e.sub, 'Status Date': at,
+            'Area': def.area, 'Team': def.team, 'Hold reason': def.clock === 'On hold' ? (def.waiting ? 'Waiting on ' + def.waiting : 'On hold') : '', 'Area Entered': cur.areaFrom, 'Days in Status': cur.step.days, 'Days in Area': dA,
+            'Team Days': cur.areaTeam, 'Hold Days': cur.areaHold, 'Age Group': ageGroup(dA, buckets), 'Target days': target === null ? '' : target, 'Over Target': target === null ? '' : cur.areaTeam > target ? 'Yes' : 'No',
+            'Status target days': def.target === null ? '' : def.target, 'Over Status Target': def.target === null ? '' : cur.step.days > def.target ? 'Yes' : 'No', 'Workflow Entered': cur.from, 'Timed by': how });
+        });
+      });
     });
-    // Records that dropped out of the report while in an area.
-    Object.keys(prev).forEach(function (id) {
-      var p = prev[id];
-      if (seen[id] || !p['Area']) return;
-      var pe = U.date(p['Area Entered']);
-      if (pe) finished.push({ 'Record ID': id, 'Workflow': p['Workflow'], 'Area': p['Area'], 'Entered': pe, 'Left': today,
-        'Days': days(pe, today, settings), 'How it left': 'No longer in the status report' });
-    });
-    var um = Object.keys(unmapped).sort().map(function (s) { return { status: s, count: unmapped[s] }; });
-    return { tracking: tracking, finished: finished, unmapped: um };
+    return { tracking: tracking, finished: finished };
   }
 
-  /** Current aging per area: counts by age group, median days, over target, by hold reason. */
+  /** Current aging per area: counts by age group, median days, over target (days with the team), by hold reason. */
   function aging(tracking, map, settings) {
-    var buckets = settings.agingBuckets && settings.agingBuckets.length ? settings.agingBuckets : ['15', '30', '60'];
-    var gs = groups(buckets);
-    var out = [];
+    var gs = groups(bucketsOf(settings)), out = [];
     Object.keys(map.areas).sort(function (x, y) { return map.areas[x].order - map.areas[y].order; }).forEach(function (k) {
       var a = map.areas[k];
       var items = tracking.filter(function (t) { return t['Workflow'] === a.workflow && t['Area'] === a.area; });
       var byGroup = gs.map(function (g) { return items.filter(function (t) { return t['Age Group'] === g; }).length; });
       var holds = {};
       items.forEach(function (t) { if (t['Hold reason']) holds[t['Hold reason']] = (holds[t['Hold reason']] || 0) + 1; });
-      var med = U.median(items.map(function (t) { return t['Days in Area']; }));
-      var over = a.target === null ? null : items.filter(function (t) { return t['Days in Area'] > a.target; }).length;
-      out.push({ workflow: a.workflow, area: a.area, target: a.target, count: items.length, groups: gs, byGroup: byGroup,
-        median: med, over: over, holds: holds });
+      var over = a.target === null ? null : items.filter(function (t) { return Number(t['Team Days']) > a.target; }).length;
+      var timed = items.filter(function (t) { return U.text(t['Status target days']) !== ''; });
+      out.push({ workflow: a.workflow, area: a.area, target: a.target, statusTimed: timed.length,
+        statusOver: timed.filter(function (t) { return U.text(t['Over Status Target']) === 'Yes'; }).length, count: items.length, groups: gs, byGroup: byGroup,
+        median: U.median(items.map(function (t) { return t['Days in Area']; })), team: U.median(items.map(function (t) { return Number(t['Team Days']); })), over: over, holds: holds });
     });
     return out;
   }
 
-  /** Rows for a fresh Workflows section, as an example the institution edits. */
-  function templateRows() {
-    return [HEADERS.slice(),
-      ['New Award', 'Award Received', 'Award Review', '', '', 'No'],
-      ['New Award', 'Agreement Review in Progress', 'Award Review', '', '', 'No'],
-      ['New Award', 'Award Review Hold - Waiting on Sponsor', 'Award Review', 'Waiting on Sponsor', '', 'No'],
-      ['New Award', 'Award Review Hold - Waiting on PI', 'Award Review', 'Waiting on PI / department', '', 'No'],
-      ['New Award', 'Award Setup in Progress', 'Award Setup', '', '', 'No'],
-      ['New Award', 'Awarded', '', '', '', 'Yes'],
-      ['New Award', 'Closed', '', '', '', 'Yes'],
-      ['Modification', 'Modification Received', 'Modification Review', '', '', 'No'],
-      ['Modification', 'Modification Hold', 'Modification Review', 'On hold', '', 'No'],
-      ['Modification', 'Modification Setup', 'Modification Setup', '', '', 'No'],
-      ['Modification', 'No-Cost Extension Requested', 'No-cost extension approval', '', '', 'No'],
-      ['Modification', 'Modification Complete', '', '', '', 'Yes']];
+  /** Award and submission dates by record, so a finished workflow can be given its type. */
+  function datedTypes(awards, submissions) {
+    var out = {};
+    [[awards, 'Award', 'Award Date', 'Award Type'], [submissions, 'Submission', 'Submission Date', 'Submission Type']].forEach(function (x) {
+      var p = x[0];
+      if (!p || !p.rows) return;
+      var id = p.header.indexOf('Proposal ID'), d = p.header.indexOf(x[2]), t = p.header.indexOf(x[3]);
+      if (id < 0 || d < 0 || t < 0) return;
+      p.rows.forEach(function (r) { var k = U.text(r[id]), w = U.date(r[d]); if (k && w && U.text(r[t])) (out[k] = out[k] || []).push({ t: w.getTime(), record: x[1], type: U.text(r[t]).replace(/\s*\*+$/, '') }); });
+    });
+    return out;
   }
 
-  return { HEADERS: HEADERS, TRACK_HEADERS: TRACK_HEADERS, FINISHED_HEADERS: FINISHED_HEADERS, parse: parse, lookup: lookup,
-    snapshot: snapshot, aging: aging, ageGroup: ageGroup, groups: groups, templateRows: templateRows };
+  return { WHOLE: WHOLE, STEP: STEP, HEADERS: HEADERS, TRACK_HEADERS: TRACK_HEADERS, FINISHED_HEADERS: FINISHED_HEADERS, parse: parse, lookup: lookup,
+    run: run, aging: aging, ageGroup: ageGroup, groups: groups, datedTypes: datedTypes };
 })();

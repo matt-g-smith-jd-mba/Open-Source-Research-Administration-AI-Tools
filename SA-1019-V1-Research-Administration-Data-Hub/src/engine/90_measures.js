@@ -3,7 +3,7 @@
  *
  * Columns: Measure ID | Name | Dataset | Aggregation | Value field | Filters | Second measure | Year field |
  *          Format | Description | Target | Warning level | Better when | Unit | On
- * Aggregations: Sum · Count · Average · Median · Ratio (this measure's numerator over the Second measure) ·
+ * Aggregations: Sum (plus the Second measure, when there is one) · Count · Average · Median · Ratio (this measure's numerator over the Second measure) ·
  *               Latest (a snapshot tab with no fiscal year, such as Award Summary or Status).
  * Filters: "Field=Value; Field<>Value; Field>=Value" — every condition must hold.
  */
@@ -22,19 +22,24 @@ Engine.measures = (function () {
   }
 
   var DEFAULTS = [
-    m('sub_count', 'Proposals submitted', 'Submissions', 'Count', 'Proposal ID', '', 'Proposals with a submission date in the period.'),
-    m('sub_amount', 'Amount requested', 'Submissions', 'Sum', 'Amount', '', 'Total sponsor costs requested in the period.'),
-    m('sub_awarded', 'Submissions later awarded', 'Submissions', 'Count', 'Proposal ID', 'Was Awarded=Yes', 'Submissions whose proposal later received an award.'),
-    m('sub_success', 'Success rate', 'Submissions', 'Ratio', '', '', 'Share of submissions whose proposal later received an award.', { second: 'sub_count', format: 'percent' }),
-    m('sub_days', 'Median days to award', 'Submissions', 'Median', 'Days to Award', 'Was Awarded=Yes', 'Median days from submission to the first award date of the same proposal.', { format: 'days' }),
-    m('awd_amount', 'Awards received', 'Awards', 'Sum', 'Amount', '', 'Total of award increments received in the period.'),
-    m('awd_count', 'Award increments', 'Awards', 'Count', 'Proposal ID', 'Is NCE=No', 'Award increments received in the period, not counting no-cost extensions.'),
+    m('sub_count', 'Proposals submitted', 'Submissions', 'Count', 'Proposal ID', 'Is Counted=Yes', 'Proposals submitted in the period. The Statuses document says which statuses and types count.'),
+    m('sub_amount', 'Amount requested', 'Submissions', 'Sum', 'Amount', 'Is Counted=Yes; Include Dollars=Yes', 'Total sponsor costs requested by the proposals counted in the period.'),
+    m('sub_awarded', 'Submissions won', 'Submissions', 'Count', 'Proposal ID', 'Is Counted=Yes; Outcome=Won', 'Counted submissions whose status says the sponsor said yes.'),
+    m('sub_decided', 'Submissions decided', 'Submissions', 'Count', 'Proposal ID', 'Is Counted=Yes; Decided=Yes', 'Counted submissions that were won or not won. Withdrawn proposals and others marked "Leave out" are not part of it.'),
+    m('sub_undecided', 'Awaiting a decision', 'Submissions', 'Count', 'Proposal ID', 'Is Counted=Yes; Outcome=Undecided', 'Counted submissions with no decision yet. They are left out of the success rate until there is one.'),
+    m('sub_success', 'Success rate', 'Submissions', 'Ratio', '', '', 'Submissions won divided by submissions decided (won or not won). Undecided and withdrawn proposals are left out.', { second: 'sub_decided', format: 'percent' }),
+    m('pre_count', 'Pre-proposals submitted', 'Submissions', 'Count', 'Proposal ID', 'Is Counted=Separately', 'Pre-proposals and letters of intent, counted apart from proposals so that nothing is counted twice.'),
+    m('pre_amount', 'Pre-proposal amount', 'Submissions', 'Sum', 'Amount', 'Is Counted=Separately; Include Dollars=Yes', 'Total sponsor costs on pre-proposals. Not part of the amount requested.'),
+    m('sub_days', 'Median days to award', 'Submissions', 'Median', 'Days to Award', 'Is Original=Yes; Was Awarded=Yes', 'Median days from submission to the first award date, for the submission types that the Statuses document includes (usually not supplements).', { format: 'days' }),
+    m('awd_amount', 'Awards received', 'Awards', 'Sum', 'Amount', 'Include Dollars=Yes', 'Total of award increments received in the period.'),
+    m('awd_count', 'Award increments', 'Awards', 'Count', 'Proposal ID', 'Is Counted=Yes', 'Award increments received in the period. The Statuses document says which award types count (usually not no-cost extensions or corrections).'),
     m('awd_new', 'New awards', 'Awards', 'Count', 'Proposal ID', 'Is New=Yes', 'First increments of new awards.'),
-    m('awd_median', 'Median award increment', 'Awards', 'Median', 'Amount', 'Is NCE=No', 'Middle award increment by amount, not counting no-cost extensions.'),
+    m('awd_median', 'Median award increment', 'Awards', 'Median', 'Amount', 'Is Counted=Yes', 'Middle award increment by amount, for the award types that count.'),
     m('exp_total', 'Expenditures (direct + indirect)', 'Expenditures', 'Sum', 'Amount', 'Is Cost Share<>Yes', 'Spending on sponsored projects, excluding cost share.'),
     m('exp_direct', 'Direct costs', 'Expenditures', 'Sum', 'Amount', 'Is Cost Share<>Yes; Cost Group=Direct', 'Direct spending, excluding cost share.'),
     m('exp_indirect', 'Indirect costs (F&A)', 'Expenditures', 'Sum', 'Amount', 'Is Cost Share<>Yes; Cost Group=Indirect', 'Indirect (F&A) costs, excluding cost share.'),
-    m('exp_costshare', 'Cost share spent', 'Expenditures', 'Sum', 'Amount', 'Is Cost Share=Yes', 'Institutional cost share spent on sponsored projects.'),
+    m('exp_costshare', 'Cost share spent', 'Expenditures', 'Sum', 'Amount', 'Is Cost Share=Yes', 'Institutional cost share spent on sponsored projects. Never part of sponsored spending.', { second: 'cs_file' }),
+    m('cs_file', 'Cost share from its own file', 'Cost Share', 'Sum', 'Amount', '', 'Cost share spending loaded from the Cost Share file. Included in Cost share spent.'),
     m('exp_rate', 'Effective indirect rate', 'Expenditures', 'Ratio', '', 'Is Cost Share<>Yes; Cost Group=Indirect', 'Indirect (F&A) costs divided by direct costs, excluding cost share.', { second: 'exp_direct', format: 'percent' }),
     m('hl_active', 'Active awards', 'Award Summary', 'Count', 'Proposal Key', 'Active=Yes', 'Awards whose latest awarded increment ends today or later.'),
     m('hl_end30', 'Ending in 30 days', 'Award Summary', 'Count', 'Proposal Key', 'Active=Yes; Days Left<=30', 'Active awards whose latest awarded increment ends within 30 days.'),
@@ -48,6 +53,11 @@ Engine.measures = (function () {
     m('hl_unspent_n', 'Closed awards with unspent budget', 'Award Summary', 'Count', 'Proposal Key', 'Financial Status=Closed; Unspent>0', 'Closed awards that left budget unspent.', { yearField: 'Ended FY' }),
     m('hl_budget_closed', 'Budget of closed awards', 'Award Summary', 'Sum', 'Budget', 'Financial Status=Closed', 'Total budget of awards closed in the financial system.', { yearField: 'Ended FY' }),
     m('hl_unspent_pct', 'Unspent as % of budget', 'Award Summary', 'Ratio', '', 'Financial Status=Closed', 'Unspent budget divided by the budget of closed awards.', { second: 'hl_budget_closed', yearField: 'Ended FY', format: 'percent' }),
+    m('sl_days', 'Median days to finish', 'Finished Times', 'Median', 'Days', 'Level=Whole workflow', 'Median days from a workflow\'s first timed status to its last, by the date it finished. Team time and time on hold together.', { format: 'days' }),
+    m('sl_team', 'Median team days', 'Finished Times', 'Median', 'Team Days', 'Level=Whole workflow', 'Median days the clock was running, for workflows finished in the period. Time on hold is left out.', { format: 'days' }),
+    m('sl_hold', 'Median days on hold', 'Finished Times', 'Median', 'Hold Days', 'Level=Whole workflow', 'Median days spent waiting on someone else, for workflows finished in the period.', { format: 'days' }),
+    m('sl_step', 'Median days in a step', 'Finished Times', 'Median', 'Team Days', 'Level=Step; Clock=Running', 'Median days a team had a record before passing it on.', { format: 'days' }),
+    m('sl_count', 'Records finished', 'Finished Times', 'Count', 'Record ID', 'Level=Whole workflow', 'Workflows that finished their workflow in the period.'),
     m('hl_overspent_n', 'Overspent closed awards', 'Award Summary', 'Count', 'Proposal Key', 'Financial Status=Closed; Overspent>0', 'Closed awards that spent more than their budget.', { yearField: 'Ended FY' })
   ];
   // A Ratio's numerator is the measure with the same filters and value; the ones above borrow these.

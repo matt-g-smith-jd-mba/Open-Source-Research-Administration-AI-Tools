@@ -19,6 +19,7 @@ that answers questions with a verification workbook behind every number.
 |---|---|
 | Template Sheet | Copy it (File › Make a copy). The code is inside; there is nothing to paste. Updates install from the menu (Data Hub › Install update…). |
 | Set up panel | Branding, fiscal year, export folders and presets, Org Map, first load, daily schedule. |
+| Statuses document | Which statuses and types count, what is open, closed, won or not won, and the target for each step. One spreadsheet you own, made from `templates/Statuses template.xlsx`. Rules can start and end on a date, so a change never rewrites the past. |
 | Dashboard | A web app published from your copy (Deploy › New deployment is the one manual step). |
 | AI copy + skill | A small two-tab copy of the data and an Agent Skill that reads it. |
 | Your own data | New datasets, columns, measures and charts are added on the Data Dictionary, Measures and Charts tabs, with no code. |
@@ -34,6 +35,7 @@ that answers questions with a verification workbook behind every number.
 | `dist/google/` | Built files that go inside the template (`node tools/build.js`). Do not edit these. |
 | `tools/` | Build, sample-data generator, workbook planner. |
 | `tests/` | Unit tests, an Apps Script mock, and an end-to-end check that recalculates every formula in LibreOffice and compares it with an independent calculation. |
+| `templates/` | The Statuses document to copy and fill in, and example files showing the columns of the Status History and Cost Share exports. |
 | `sample-data/` | Made-up exports for "Example University". No institutional data is ever stored here. |
 
 ## Developing

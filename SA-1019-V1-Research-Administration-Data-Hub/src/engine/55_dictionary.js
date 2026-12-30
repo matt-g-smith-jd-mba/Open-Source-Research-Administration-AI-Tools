@@ -56,7 +56,7 @@ Engine.dictionary = (function () {
       out[ds.id].fields.push({
         name: name, type: normType(U.text(r[c.type])) || (base ? base.type : 'text'), calc: calc, formula: calc ? (formula || (base ? base.formula : '')) : '',
         yours: yours, required: base ? base.required : /^y/i.test(U.text(r[c.req])), description: U.text(r[c.desc]) || (base ? base.description : ''),
-        assistant: c.ai >= 0 ? (U.text(r[c.ai]) || 'Yes') : 'Yes', custom: !base
+        fill: !!(base && base.fill), assistant: c.ai >= 0 ? (U.text(r[c.ai]) || 'Yes') : 'Yes', custom: !base
       });
     }
     // Standard fields missing from the tab are added back, so a deleted row never breaks a formula.
@@ -65,7 +65,7 @@ Engine.dictionary = (function () {
       out[ds.id].fields.forEach(function (x) { have[x.name] = true; });
       M.fields(ds.id).forEach(function (fd) {
         if (!have[fd.name]) out[ds.id].fields.push({ name: fd.name, type: fd.type, calc: fd.calc, formula: fd.formula, yours: [],
-          required: fd.required, description: fd.description, assistant: fd.assistant, custom: false, restored: true });
+          required: fd.required, description: fd.description, fill: fd.fill, assistant: fd.assistant, custom: false, restored: true });
       });
       // Source fields first (the order they are loaded), then calculated fields in dependency order.
       var src = out[ds.id].fields.filter(function (x) { return !x.calc; });
@@ -79,6 +79,7 @@ Engine.dictionary = (function () {
   function normType(t) {
     t = String(t || '').toLowerCase();
     if (!t) return '';
+    if (/date ?time|date and time/.test(t)) return 'datetime';
     if (/date/.test(t)) return 'date';
     if (/money|number|amount|currency|dollar|numeric|integer|decimal/.test(t)) return 'number';
     return 'text';

@@ -27,12 +27,13 @@ Engine.presets = (function () {
         'Department': ['Associated Department - Proposal Primary', 'Department', 'Lead Department'],
         'PI': ['Contact PI Full Name (PT Awarded)', 'PI Full Name', 'PI Name', 'Principal Investigator'],
         'Program Type': ['Program Type'],
-        'Instrument Type': ['Instrument Type'],
+        'Instrument Type': ['Instrument Type', 'Contract Type'],
         'Award Type': ['Award Increment Award Type', 'Award Type'],
-        'Award Date': ['Awarded Increment Award Date', 'Award Date'],
+        'Award Date': ['Awarded Increment Award Date', 'Award Increment Award Date', 'Award Date'],
         'Start Date': ['Award Increment Start Date', 'Start Date'],
         'End Date': ['Award Increment End Date', 'End Date'],
-        'Amount': ['Award Increment Total Sponsor Costs', 'Total Sponsor Costs', 'Amount']
+        'Amount': ['Award Increment Total Sponsor Costs', 'Total Sponsor Costs', 'Amount'],
+        'Status Date': ['Current Proposal Status Date', 'Status Date']
       }
     },
     {
@@ -50,15 +51,30 @@ Engine.presets = (function () {
         'Program Type': ['Program Type'],
         'Instrument Type': ['Instrument Type'],
         'Submission Type': ['Submission Type', 'Proposal Type'],
-        'Submission Date': ['Requested Increment Processed Date', 'Submission Date', 'Submitted Date'],
+        'Action Number': ['Action Number', 'Increment Number', 'Requested Increment Number'],
+        'Submission Date': ['Requested Increment Processed Date', 'Submission Processed Date', 'Submission Date', 'Submitted Date'],
         'Start Date': ['Requested Increment Period Start Date', 'Start Date'],
         'End Date': ['Requested Increment Period End Date', 'End Date'],
-        'Amount': ['Requested Increment Total Sponsor Costs', 'Total Sponsor Costs', 'Amount Requested', 'Amount']
+        'Amount': ['Requested Increment Total Sponsor Costs', 'Requested Increment Amount', 'Total Sponsor Costs', 'Amount Requested', 'Amount'],
+        'Status Date': ['Current Proposal Status Date', 'Status Date']
       }
     },
     {
       id: 'oracle-expenditures', dataset: 'expenditures', system: 'Oracle PPM', label: 'Oracle PPM expenditures',
       note: 'One row per project × expenditure category × accounting period.',
+      map: {
+        'Project Number': ['Project Number', 'Project'],
+        'Award ID': ['Award Number', 'Award'],
+        'Department': ['Expenditure Org Code', 'Expenditure Organization', 'Organization'],
+        'Fund Code': ['Fund Code', 'Fund'],
+        'Cost Category': ['Expenditure Category', 'Cost Category'],
+        'Period': ['Period', 'Accounting Period', 'GL Period'],
+        'Amount': ['Amount', 'Burdened Cost', 'Expenditure Amount']
+      }
+    },
+    {
+      id: 'oracle-cost-share', dataset: 'costshare', system: 'Oracle PPM', label: 'Oracle PPM cost share',
+      note: 'Cost share only. One row per project × expenditure category × accounting period.',
       map: {
         'Project Number': ['Project Number', 'Project'],
         'Award ID': ['Award Number', 'Award'],
@@ -88,22 +104,31 @@ Engine.presets = (function () {
       }
     },
     {
-      id: 'infoed-status', dataset: 'status', system: 'InfoEd', label: 'InfoEd current-status report',
-      note: 'One row per record (or per increment) with the current status and the date it was set.',
-      map: {
-        'Record ID': ['Institution Number', 'Proposal Number', 'Record ID'],
-        'Workflow': ['Workflow'],
-        'Status': ['Current Proposal Status', 'Status'],
-        'Status Date': ['Status Date', 'Current Status Date', { after: 'Current Proposal Status' }]
-      }
-    },
-    {
       id: 'org-map', dataset: 'orgmap', system: 'Any', label: 'Department and college list',
       map: {
         'Department Code': ['Department Code', 'Dept Code', 'Org Code'],
         'Department Name': ['Department Name', 'Dept Name', 'Department'],
         'College Code': ['College Code'],
         'College Name': ['College Name', 'College']
+      }
+    },
+    {
+      id: 'id-list', dataset: 'idlist', system: 'Any', label: 'Proposal and award number list',
+      map: { 'Proposal ID': ['Proposal ID', 'Proposal Number', 'Institution Number'], 'Award ID': ['Award Number', 'Award ID', 'Oracle Award Number'] }
+    },
+    { id: 'statuses', dataset: 'statuses', system: 'Any', label: 'Statuses document (Statuses tab)', map: { 'System status': ['System status', 'Status'], 'System sub-status': ['System sub-status', 'Sub-status'] } },
+    { id: 'types', dataset: 'types', system: 'Any', label: 'Statuses document (Types tab)', map: { 'System type': ['System type', 'Type'] } },
+    { id: 'wfsteps', dataset: 'wfsteps', system: 'Any', label: 'Statuses document (Workflows tab)', map: { 'System status': ['System status', 'Status'], 'System sub-status': ['System sub-status', 'Sub-status'] } },
+    {
+      id: 'status-history', dataset: 'history', system: 'Any', label: 'Status History (one row per status)',
+      map: {
+        'Proposal ID': ['Proposal ID', 'Institution Number', 'Proposal Number', 'Record ID', 'Award ID'],
+        'Action Number': ['Action Number', 'Increment Number', 'Amendment Number', 'Modification Number'],
+        'Action Type': ['Action Type', 'Award Type', 'Increment Type'],
+        'Status': ['Status', 'Proposal Status', 'Current Proposal Status'],
+        'Sub-status': ['Sub-status', 'Substatus', 'Status Detail'],
+        'Status Date': ['Status Date', 'Proposal Status Date', 'Current Proposal Status Date', 'Status Changed Date', { after: 'Current Proposal Status' }],
+        'Sequence': ['Sequence', 'Sequence Number', 'Status Order']
       }
     },
     {

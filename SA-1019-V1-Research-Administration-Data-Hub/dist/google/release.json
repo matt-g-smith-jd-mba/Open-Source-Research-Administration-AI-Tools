@@ -1,49 +1,49 @@
 {
   "product": "data-hub",
   "version": "1.0.0",
-  "notes": "First release.",
+  "notes": "First release. Loads awards, submissions and expenditures from exports with the run date in their names; links spending to awards through a Projects export, an ID List or matching numbers; reads an Org Map or a live department hierarchy; counts by the rules in the institution's own Statuses document, with dates of effect; takes every status from one Status History, and builds one when there is no export; times each workflow step with team time and holds apart; keeps cost share in its own file; saves year-end snapshots; reads InfoEd, Kuali, Cayuse and other ID styles; and tracks service levels from status dates, with targets by area or by status.",
   "files": [
     {
       "name": "Dashboard",
       "type": "SERVER_JS",
       "file": "Dashboard.gs",
-      "sha256": "f2caf8ef79064a67fcd0ea184db24f89b9050cb59628733dde6278ff62b799dd"
+      "sha256": "aeaed360b98bcefdd03b749150be8ee22119ed64f7c924c1528468b6fe068381"
     },
     {
       "name": "DashboardPage",
       "type": "HTML",
       "file": "DashboardPage.html",
-      "sha256": "ff06a8ed777829bc4c59c2f337736e24406bd7f8f7e31b45adf16cc192883427"
+      "sha256": "bbc03b0e4eb96c78dbe59a5ad183f965efe1d6299aaf85103b5d385464ad44cb"
     },
     {
       "name": "Engine",
       "type": "SERVER_JS",
       "file": "Engine.gs",
-      "sha256": "13c52f5e1fbfe290e99be1f7d3bb4c76c9ecb0bf4d1d1737ec8d46d80b7ad79c"
+      "sha256": "df087b7887aa62f54622da7b62a76f1311ebf5213729a6bcb2bdf711d384de6e"
     },
     {
       "name": "Menu",
       "type": "SERVER_JS",
       "file": "Menu.gs",
-      "sha256": "8707f87e74c8382a4c015bbf1c10108a5ea871e760cbad02c4badc5a70ac9ba3"
+      "sha256": "0403c2d95dce6b132584a6f8e3431231c1f03dc11401e4c41c6186b694041d9e"
     },
     {
       "name": "Setup",
       "type": "SERVER_JS",
       "file": "Setup.gs",
-      "sha256": "7555c6bbcfb2f4906fb8250df0442f454e6d7601c579ac570db2654dac3ac540"
+      "sha256": "79a061a7cf2be80573c788fa8100a2bd53205f77c38b876b69a4628ffb002b4d"
     },
     {
       "name": "SetupPanel",
       "type": "HTML",
       "file": "SetupPanel.html",
-      "sha256": "b09bac96949a2b9fd0031b43bda8a0049fec9bc3babe37f27300586f08d56c94"
+      "sha256": "085c93a02bed1c5d2522ae8d67db865f4b542b609e54165f4f428b23b5c2b66a"
     },
     {
       "name": "SheetIO",
       "type": "SERVER_JS",
       "file": "SheetIO.gs",
-      "sha256": "f954376964d6bcbd049404e4b9620592d450b0d2b8e5af7b2aaaa08be0836964"
+      "sha256": "c1fa4af7fd4fa6cbe466dae9cc70c6d9be47bb4ce7359271a4f16290db1c7a59"
     },
     {
       "name": "Update",

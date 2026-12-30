@@ -57,7 +57,7 @@ Engine.custom = (function () {
     if (R.Date && !has(f, 'Fiscal Year')) f.push(calc('Fiscal Year', 'number', '=IF([[' + R.Date + ']]="","",YEAR([[' + R.Date + ']])+IF(' + fsm + '=1,0,IF(MONTH([[' + R.Date + ']])>=' + fsm + ',1,0)))', 'From ' + R.Date + '.'));
     if (R.Date && !has(f, 'Fiscal Month')) f.push(calc('Fiscal Month', 'number', '=IF([[' + R.Date + ']]="","",MOD(MONTH([[' + R.Date + ']])-' + fsm + '+12,12)+1)', 'From ' + R.Date + '.'));
     if (R.Award && !has(f, 'Proposal Key')) {
-      f.push(calc('Proposal Key', 'text', '=IF([[' + R.Award + ']]="","",IF(<<joinOnBase>>="Yes",LEFT([[' + R.Award + ']],MIN(FIND("-",[[' + R.Award + ']]&"-"),FIND(".",[[' + R.Award + ']]&"."))-1),[[' + R.Award + ']]&""))', 'The award this row belongs to.'));
+      f.push(calc('Proposal Key', 'text', '=IF([[' + R.Award + ']]="","",IF(ISNUMBER(MATCH([[' + R.Award + ']]&"",{{ID List|Proposal ID}},0)),[[' + R.Award + ']]&"",' + Engine.model.BASE(R.Award) + '))', 'The award this row belongs to.'));
     }
     var AS = function (fld, dflt) { return '=IFERROR(INDEX({{Award Summary|' + fld + '}},MATCH([[Proposal Key]],{{Award Summary|Proposal Key}},0)),' + dflt + ')'; };
     if (R.Department) {

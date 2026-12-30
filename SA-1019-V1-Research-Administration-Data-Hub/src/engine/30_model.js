@@ -14,27 +14,37 @@ Engine.model = (function () {
 
   /** kind: transactions | reference | snapshot. */
   var DATASETS = [
+    { id: 'idlist', tab: 'ID List', kind: 'reference', grain: 'One row per proposal and award number', key: 'Award ID', optional: true,
+      description: 'Optional. Which proposal each financial-system award number belongs to, when neither system\'s export says so.' },
     { id: 'awards', tab: 'Awards', kind: 'transactions', grain: 'One row per award increment', date: 'Award Date', amount: 'Amount',
       description: 'Award increments from the proposal system (for example InfoEd). Counts are increments.' },
     { id: 'submissions', tab: 'Submissions', kind: 'transactions', grain: 'One row per proposal submission', date: 'Submission Date', amount: 'Amount',
       description: 'Proposal submissions from the proposal system.' },
     { id: 'expenditures', tab: 'Expenditures', kind: 'transactions', grain: 'One row per project × cost category × month', date: 'Period', amount: 'Amount',
       description: 'Spending on sponsored projects from the financial system (for example Oracle PPM).' },
-    { id: 'projects', tab: 'Projects', kind: 'reference', grain: 'One row per financial-system project', key: 'Project Number',
-      description: 'Projects and the award each belongs to. One award can have many projects.' },
+    { id: 'projects', tab: 'Projects', kind: 'reference', grain: 'One row per financial-system project', key: 'Project Number', derivable: true,
+      description: 'Projects and the award each belongs to. One award can have many projects. With no Projects export, it is built from Expenditures, the ID List and each award\'s status.' },
     { id: 'orgmap', tab: 'Org Map', kind: 'reference', grain: 'One row per department', key: 'Department Code',
       description: 'Departments and the college each belongs to today.' },
     { id: 'funds', tab: 'Fund List', kind: 'reference', grain: 'One row per fund', key: 'Fund Code', optional: true,
       description: 'Optional. Fund descriptions, used to tell which projects are cost share when projects have no Cost Share column.' },
-    { id: 'status', tab: 'Status', kind: 'snapshot', grain: 'One row per record: its current status and the date it was set', key: 'Record ID', optional: true,
-      description: 'Optional. The proposal system\'s current-status report, loaded each morning for service levels.' }
+    { id: 'statuses', tab: 'Statuses', kind: 'reference', grain: 'One row per status or sub-status', key: 'System status', fileTab: 'Statuses',
+      description: 'From your Statuses document: what each status means, whether it counts, whether the award is open and whether the proposal was won.' },
+    { id: 'types', tab: 'Types', kind: 'reference', grain: 'One row per submission or award type', key: 'System type', from: 'statuses', fileTab: 'Types',
+      description: 'From your Statuses document: which submission and award types count.' },
+    { id: 'wfsteps', tab: 'Workflows', kind: 'reference', grain: 'One row per workflow step', key: 'System status', from: 'statuses', fileTab: 'Workflows', optional: true,
+      description: 'From your Statuses document: the steps of each workflow, who has the record, and the target days.' },
+    { id: 'history', tab: 'Status History', kind: 'history', grain: 'One row per status a record has had', key: 'Proposal ID', optional: true, derivable: true,
+      description: 'Every status each proposal or award has had, with dates. The only source of a record\'s status. With no export, the Data Hub starts its own from the statuses in Awards and Submissions.' },
+    { id: 'costshare', tab: 'Cost Share', kind: 'transactions', grain: 'One row per project × cost category × month', date: 'Period', amount: 'Amount', optional: true,
+      description: 'Optional. Institutional cost share spending, in its own file. Never added to sponsored spending.' }
   ];
 
   /** Helper to declare a field. */
   function f(name, type, opts) {
     var o = opts || {};
     return { name: name, type: type, required: !!o.req, calc: !!o.formula, formula: o.formula || '', description: o.d || '',
-      key: o.key || '', joins: o.joins || '', assistant: o.ai === false ? 'No' : 'Yes', note: o.note || '' };
+      fill: !!o.fill, key: o.key || '', joins: o.joins || '', assistant: o.ai === false ? 'No' : 'Yes', note: o.note || '' };
   }
 
   // Shared formula pieces ------------------------------------------------------------------
@@ -44,9 +54,19 @@ Engine.model = (function () {
   var FM = function (dateField) {
     return '=IF([[' + dateField + ']]="","",MOD(MONTH([[' + dateField + ']])-<<fyStartMonth>>+12,12)+1)';
   };
-  var KEY = function (idField) {
-    return '=IF([[' + idField + ']]="","",IF(<<joinOnBase>>="Yes",LEFT([[' + idField + ']],MIN(FIND("-",[[' + idField + ']]&"-"),FIND(".",[[' + idField + ']]&"."))-1),[[' + idField + ']]&""))';
+  // The same rule as Engine.util.baseId: the first characters, or the text before the separator that ends the base number.
+  var BASE = function (idField) {
+    var id = '[[' + idField + ']]';
+    return 'IF(<<idLength>>>0,LEFT(' + id + ',<<idLength>>),IF(<<idParts>>=0,' + id + '&"",LEFT(' + id + ',FIND("|",SUBSTITUTE(SUBSTITUTE(' + id + ',".","-")&"---","-","|",<<idParts>>))-1)))';
   };
+  var KEY = function (idField) { return '=[[' + idField + ']]&""'; };
+  // A proposal with its own line on the ID List (such as 4015732.M beside 4015732) keeps its full ID.
+  var PKEY = function (idField) {
+    return '=IF([[' + idField + ']]="","",IF(ISNUMBER(MATCH([[' + idField + ']]&"",{{ID List|Proposal ID}},0)),[[' + idField + ']]&"",' + BASE(idField) + '))';
+  };
+  // A column of the Statuses or Types row that applies to this record (its rule is filled in when the data is loaded).
+  var RULE = function (tab, ruleField, column) { return 'INDEX({{' + tab + '|' + column + '}},MATCH([[' + ruleField + ']],{{' + tab + '|Rule}},0))'; };
+  var FILL = function (name, d) { return f(name, 'text', { fill: true, d: d }); };
   // Department code: the exported value itself, or its first word, or the code whose name matches.
   var DEPT = '=IF([[Department]]="","",IF(ISNUMBER(MATCH([[Department]]&"",{{Org Map|Department Code}},0)),[[Department]]&"",' +
     'IF(ISNUMBER(MATCH(LEFT([[Department]],FIND(" ",[[Department]]&" ")-1),{{Org Map|Department Code}},0)),LEFT([[Department]],FIND(" ",[[Department]]&" ")-1),' +
@@ -60,7 +80,7 @@ Engine.model = (function () {
       f('Award ID', 'text', { d: 'The financial system\'s award number, if the proposal system stores it. Otherwise it comes from Projects.', joins: 'Projects, Expenditures' }),
       f('Increment Number', 'number', { d: 'The increment\'s sequence number, if exported.' }),
       f('Title', 'text', { d: 'Project title.' }),
-      f('Status', 'text', { d: 'Current proposal status.' }),
+      f('Status', 'text', { d: 'Current status. From Status History; the export\'s own column is used only until there is one.' }),
       f('Sponsor', 'text', { req: true, d: 'Direct sponsor (who pays the institution).' }),
       f('Prime Sponsor', 'text', { d: 'Originating sponsor when the award is a flow-through.' }),
       f('Funding Source', 'text', { d: 'Federal, federal flow-through, state, private and so on.' }),
@@ -73,19 +93,26 @@ Engine.model = (function () {
       f('Start Date', 'date', { d: 'Start of the increment\'s period of performance.' }),
       f('End Date', 'date', { d: 'End of the increment\'s period of performance.' }),
       f('Amount', 'number', { req: true, d: 'Total sponsor costs awarded in the increment (direct + indirect).' }),
-      f('Proposal Key', 'text', { formula: KEY('Proposal ID'), d: 'Proposal ID used for matching (base number when "Join on base numbers" is Yes).' }),
+      f('Status Date', 'date', { d: 'Date the current status was set. From Status History.' }),
+      f('Sub-status', 'text', { d: 'Current sub-status. From Status History.' }),
+      FILL('Status Rule', 'The Statuses row that applies to the current status.'),
+      FILL('Type Rule', 'The Types row in effect on the award date.'),
+      f('Proposal Key', 'text', { formula: PKEY('Proposal ID'), d: 'Proposal ID used for matching (base number when "Join on base numbers" is Yes, unless the ID has its own line on the ID List).' }),
       f('Fiscal Year', 'number', { formula: FY('Award Date'), d: 'Fiscal year of the award date, named by the year it ends.' }),
       f('Fiscal Month', 'number', { formula: FM('Award Date'), d: '1 = first month of the fiscal year.' }),
       f('Department Code', 'text', { formula: DEPT, d: 'Department code found in the Org Map. NOT FOUND is listed on Data Quality.' }),
       f('College Code', 'text', { formula: COLLEGE, d: 'College of the department today (from the Org Map).' }),
       f('Research Group', 'text', { formula: RESEARCH, d: 'Research (Basic + Applied + Development, as in the HERD Survey), or the program type.' }),
-      f('Is NCE', 'text', { formula: '=IF(ISNUMBER(MATCH([[Award Type]],<<ncTypes>>,0)),"Yes","No")', d: 'Yes for no-cost extensions, which are left out of counts, medians and size brackets.' }),
-      f('Is New', 'text', { formula: '=IF(ISNUMBER(MATCH([[Award Type]],<<newAwardTypes>>,0)),"Yes","No")', d: 'Yes for the first increment of a new award.' })
+      f('Type Category', 'text', { formula: '=IF([[Type Rule]]="","Not defined",' + RULE('Types', 'Type Rule', 'Category') + ')', d: 'What the award type is, from the Types tab.' }),
+      f('Is NCE', 'text', { formula: '=IF([[Type Category]]="No-cost extension","Yes","No")', d: 'Yes for no-cost extensions.' }),
+      f('Is Counted', 'text', { formula: '=IF([[Type Rule]]="","Not defined",' + RULE('Types', 'Type Rule', 'Counts') + ')', d: 'From the Types tab. "Not defined" = the type is missing there, so the row is not counted.' }),
+      f('Include Dollars', 'text', { formula: '=IF([[Type Rule]]="","Not defined",' + RULE('Types', 'Type Rule', 'Include dollars') + ')', d: 'From the Types tab: whether the amount is part of award dollars.' }),
+      f('Is New', 'text', { formula: '=IF(AND([[Is Counted]]="Yes",[[Type Category]]="Original"),"Yes","No")', d: 'Yes for the first increment of a new award.' })
     ],
     submissions: [
       f('Proposal ID', 'text', { req: true, key: 'Submission', joins: 'Awards' }),
       f('Title', 'text', {}),
-      f('Status', 'text', { d: 'Current proposal status.' }),
+      f('Status', 'text', { d: 'Current status. From Status History; the export\'s own column is used only until there is one.' }),
       f('Sponsor', 'text', { req: true }),
       f('Prime Sponsor', 'text', {}),
       f('Funding Source', 'text', {}),
@@ -98,14 +125,29 @@ Engine.model = (function () {
       f('Start Date', 'date', {}),
       f('End Date', 'date', {}),
       f('Amount', 'number', { req: true, d: 'Total sponsor costs requested.' }),
-      f('Proposal Key', 'text', { formula: KEY('Proposal ID') }),
+      f('Status Date', 'date', { d: 'Date the current status was set. From Status History.' }),
+      f('Action Number', 'text', { d: 'Optional. The increment or action number, which ties a submission to its own statuses.' }),
+      f('Sub-status', 'text', { d: 'Current sub-status. From Status History.' }),
+      FILL('Status Rule', 'The Statuses row for this submission\'s own latest status, as in effect on the submission date.'),
+      FILL('Outcome Rule', 'The Statuses row that decided this submission (won, not won or left out). Blank = undecided.'),
+      FILL('Type Rule', 'The Types row in effect on the submission date.'),
+      FILL('Status Matched By', 'How this submission was tied to its statuses: Action number, Date, or Latest status of the record.'),
+      f('Proposal Key', 'text', { formula: PKEY('Proposal ID') }),
       f('Fiscal Year', 'number', { formula: FY('Submission Date') }),
       f('Fiscal Month', 'number', { formula: FM('Submission Date') }),
       f('Department Code', 'text', { formula: DEPT }),
       f('College Code', 'text', { formula: COLLEGE }),
       f('Research Group', 'text', { formula: RESEARCH }),
+      f('Is Counted', 'text', { formula: '=IF(OR([[Type Rule]]="",[[Status Rule]]=""),"Not defined",IF(' + RULE('Statuses', 'Status Rule', 'Counts as submitted') + '<>"Yes","No",' + RULE('Types', 'Type Rule', 'Counts') + '))',
+        d: 'Yes when both its status and its type count. "Separately" = a pre-proposal. "Not defined" = its status or type is missing from the Statuses document.' }),
+      f('Include Dollars', 'text', { formula: '=IF(OR([[Is Counted]]="Yes",[[Is Counted]]="Separately"),' + RULE('Types', 'Type Rule', 'Include dollars') + ',[[Is Counted]])', d: 'From the Types tab: whether the amount is part of the dollars requested.' }),
+      f('Is Original', 'text', { formula: '=IF([[Is Counted]]<>"Yes","No",IF(' + RULE('Types', 'Type Rule', 'Include in days to award') + '="Yes","Yes","No"))',
+        d: 'Yes for counted submissions whose type is part of the median days to award (supplements usually are not).' }),
+      f('Outcome', 'text', { formula: '=IF([[Is Counted]]="Not defined","Not defined",IF([[Outcome Rule]]="","Undecided",' + RULE('Statuses', 'Outcome Rule', 'Outcome') + '))',
+        d: 'Won, Not won, Leave out or Undecided, from the last status that decided this submission.' }),
+      f('Decided', 'text', { formula: '=IF(OR([[Outcome]]="Won",[[Outcome]]="Not won"),"Yes","No")', d: 'Yes once the submission is won or not won. The success rate uses only these.' }),
       f('Was Awarded', 'text', { formula: '=IF([[Proposal Key]]="","",IF(COUNTIF({{Awards|Proposal Key}},[[Proposal Key]])>0,"Yes","No"))',
-        d: 'Yes when the same proposal later has an award. Used for the success rate.' }),
+        d: 'Yes when the same proposal has an award in Awards. Used for the days to award.' }),
       f('Days to Award', 'number', { formula: '=IF([[Was Awarded]]<>"Yes","",IFERROR(MINIFS({{Awards|Award Date}},{{Awards|Proposal Key}},[[Proposal Key]])-[[Submission Date]],""))',
         d: 'Days from submission to the first award date of the same proposal.' })
     ],
@@ -148,11 +190,68 @@ Engine.model = (function () {
       f('End Date', 'date', {}),
       f('Close Date', 'date', {}),
       f('Project Key', 'text', { formula: KEY('Project Number') }),
-      f('Proposal Key', 'text', { formula: '=IF([[Proposal ID]]<>"",' + KEY('Proposal ID').slice(1) + ',IFERROR(INDEX({{Awards|Proposal Key}},MATCH([[Award ID]],{{Awards|Award ID}},0)),' + NF + '))',
+      f('Proposal Key', 'text', { formula: '=IF([[Proposal ID]]<>"",' + PKEY('Proposal ID').slice(1) + ',IFERROR(INDEX({{Awards|Proposal Key}},MATCH([[Award ID]],{{Awards|Award ID}},0)),' + NF + '))',
         d: 'The award this project belongs to.' }),
       f('Is Cost Share', 'text', { formula: '=IF([[Cost Share]]<>"",IF(OR([[Cost Share]]="Yes",[[Cost Share]]="Y",[[Cost Share]]=TRUE),"Yes","No"),' +
         'IF([[Fund Code]]="","No",IFERROR(INDEX({{Fund List|Is Cost Share}},MATCH([[Fund Code]]&"",{{Fund List|Fund Code}},0)),"No")))' }),
       f('Is Closed', 'text', { formula: '=IF(ISNUMBER(MATCH([[Project Status]],<<closedProjectStatuses>>,0)),"Yes",IF(ISNUMBER(MATCH([[Project Status]],<<cancelledProjectStatuses>>,0)),"Canceled","No"))' })
+    ],
+    idlist: [
+      f('Proposal ID', 'text', { req: true, joins: 'Awards, Submissions' }),
+      f('Award ID', 'text', { req: true, key: 'Award', joins: 'Expenditures' })
+    ],
+    statuses: [
+      f('System status', 'text', { req: true, key: 'Status', d: 'Exactly as your system exports it.' }),
+      f('System sub-status', 'text', { d: 'Blank on the row for the status itself.' }),
+      f('Dashboard status', 'text', { d: 'The name the dashboard shows. Blank = the system status.' }),
+      f('Dashboard sub-status', 'text', {}),
+      f('Meaning', 'text', {}),
+      f('Stage', 'text', {}),
+      f('Counts as submitted', 'text', { req: true, d: 'Yes or No.' }),
+      f('Award state', 'text', { req: true, d: 'None, Pending, Open or Closed.' }),
+      f('Outcome', 'text', { req: true, d: 'Undecided, Won, Not won or Leave out.' }),
+      f('In use', 'text', {}),
+      f('Effective from', 'date', { d: 'Blank = always. Records dated before this keep the earlier row.' }),
+      f('Effective to', 'date', { d: 'Blank = still in effect.' }),
+      f('Notes', 'text', {}),
+      FILL('Rule', 'The name records use to point at this row.')
+    ],
+    types: [
+      f('Record', 'text', { req: true, d: 'Submission or Award.' }),
+      f('System type', 'text', { req: true, key: 'Type', d: 'Exactly as exported. "(blank)" = no type.' }),
+      f('Category', 'text', { req: true }),
+      f('Counts', 'text', { req: true, d: 'Yes, No or Separately (pre-proposals).' }),
+      f('Include dollars', 'text', { req: true }),
+      f('Include in days to award', 'text', {}),
+      f('Effective from', 'date', {}),
+      f('Effective to', 'date', {}),
+      f('Notes', 'text', {}),
+      FILL('Rule', 'The name records use to point at this row.')
+    ],
+    wfsteps: [
+      f('Workflow', 'text', { req: true }),
+      f('Step', 'text', {}),
+      f('System status', 'text', { req: true }),
+      f('System sub-status', 'text', {}),
+      f('Team', 'text', {}),
+      f('Clock', 'text', { req: true, d: 'Running, On hold or Stopped.' }),
+      f('Waiting on', 'text', {}),
+      f('Target days', 'number', {}),
+      f('Next steps', 'text', {}),
+      f('Ends the workflow', 'text', { req: true }),
+      f('Effective from', 'date', {}),
+      f('Effective to', 'date', {}),
+      f('Notes', 'text', {})
+    ],
+    history: [
+      f('Proposal ID', 'text', { req: true, key: 'Record', joins: 'Awards, Submissions' }),
+      f('Action Number', 'text', { d: 'The increment or action the status belongs to. Blank = matched by date.' }),
+      f('Action Type', 'text', { d: 'Supplement, continuation, no-cost extension and so on.' }),
+      f('Status', 'text', { req: true }),
+      f('Sub-status', 'text', {}),
+      f('Status Date', 'datetime', { req: true, d: 'When the record entered the status, with the time if there is one.' }),
+      f('Sequence', 'number', { d: 'Order of the statuses, for ones set at the same time.' }),
+      FILL('Source', 'Blank = from the export. Otherwise when the Data Hub first saw the status.')
     ],
     orgmap: [
       f('Department Code', 'text', { req: true, key: 'Department' }),
@@ -164,14 +263,11 @@ Engine.model = (function () {
       f('Fund Code', 'text', { req: true, key: 'Fund' }),
       f('Fund Description', 'text', { req: true }),
       f('Is Cost Share', 'text', { formula: '=IF(ISNUMBER(SEARCH(<<costShareText>>,[[Fund Description]])),"Yes","No")' })
-    ],
-    status: [
-      f('Record ID', 'text', { req: true, key: 'Record', d: 'The proposal or award record number (same as Proposal ID).' }),
-      f('Workflow', 'text', { d: 'Optional. Which workflow the record is in, if exported. Otherwise the Workflows table decides from the status.' }),
-      f('Status', 'text', { req: true, d: 'Current status, exactly as exported.' }),
-      f('Status Date', 'date', { req: true, d: 'Date the current status was set.' })
     ]
   };
+
+  // Cost Share has the same columns as Expenditures; every row is cost share.
+  FIELDS.costshare = FIELDS.expenditures.filter(function (x) { return x.name !== 'Is Cost Share'; });
 
   function dataset(id) {
     for (var i = 0; i < DATASETS.length; i++) if (DATASETS[i].id === id || DATASETS[i].tab === id) return DATASETS[i];
@@ -182,5 +278,5 @@ Engine.model = (function () {
   function sourceFields(id) { return fields(id).filter(function (x) { return !x.calc; }); }
   function calcFields(id) { return fields(id).filter(function (x) { return x.calc; }); }
 
-  return { DATASETS: DATASETS, FIELDS: FIELDS, dataset: dataset, fields: fields, sourceFields: sourceFields, calcFields: calcFields };
+  return { BASE: BASE, DATASETS: DATASETS, FIELDS: FIELDS, dataset: dataset, fields: fields, sourceFields: sourceFields, calcFields: calcFields };
 })();

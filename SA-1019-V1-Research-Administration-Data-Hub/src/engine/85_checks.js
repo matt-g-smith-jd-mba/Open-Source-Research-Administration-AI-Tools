@@ -15,10 +15,11 @@ Engine.checks = (function () {
    * L: formula layout; loaded: { datasetId: rowsLoaded }; config: parsed dictionary.
    * Each check: { id, name, formula, expected, kind: zero | positive | info, level: FAIL | REVIEW, fix }.
    */
-  function auto(L, loaded, config) {
+  function auto(L, loaded, config, settings, snaps, measures, statusesProblem) {
     var out = [];
-    var main = { awards: 'Proposal ID', submissions: 'Proposal ID', expenditures: 'Project Number', projects: 'Project Number',
-      orgmap: 'Department Code', funds: 'Fund Code', status: 'Record ID' };
+    if (statusesProblem) out.push({ id: 'AUTO-Statuses-document', name: 'The latest Statuses document has mistakes, so the last good version is in use', formula: '=1', expected: '0', kind: 'zero', level: 'REVIEW', fix: statusesProblem });
+    var main = { awards: 'Proposal ID', submissions: 'Proposal ID', expenditures: 'Project Number', projects: 'Project Number', orgmap: 'Department Code', funds: 'Fund Code', idlist: 'Award ID',
+      statuses: 'System status', types: 'System type', wfsteps: 'System status', history: 'Proposal ID', costshare: 'Project Number' };
     Engine.model.DATASETS.forEach(function (ds) {
       if (!L.has(ds.tab, main[ds.id])) return;
       var first = L.range(ds.tab, main[ds.id]);
@@ -42,28 +43,56 @@ Engine.checks = (function () {
     if (L.has('Expenditures', 'Proposal Key')) {
       out.push({ id: 'AUTO-Expenditures-award', name: 'Expenditures: spending on projects not linked to an award ($)',
         formula: '=SUMIFS(' + L.range('Expenditures', 'Amount') + ',' + L.range('Expenditures', 'Proposal Key') + ',"NOT FOUND")', expected: '0', kind: 'zero', level: 'REVIEW',
-        fix: 'Data Quality lists the projects. Add them to the Projects export, or give their award a Proposal ID.' });
+        fix: 'Data Quality lists the projects. Their award is missing from the Awards export, or its number is missing from the ID List (or Projects).' });
       out.push({ id: 'AUTO-Expenditures-costshare', name: 'Expenditures: rows whose project is not in Projects',
         formula: '=COUNTIF(' + L.range('Expenditures', 'Is Cost Share') + ',"NOT FOUND")', expected: '0', kind: 'zero', level: 'REVIEW',
         fix: 'These rows count as sponsored spending (not cost share) until the project is in the Projects export.' });
     }
+    if (L.has('Cost Share', 'Proposal Key')) {
+      out.push({ id: 'AUTO-CostShare-award', name: 'Cost Share: spending on projects not linked to an award ($)',
+        formula: '=SUMIFS(' + L.range('Cost Share', 'Amount') + ',' + L.range('Cost Share', 'Proposal Key') + ',"NOT FOUND")', expected: '0', kind: 'zero', level: 'REVIEW',
+        fix: 'Their award is missing from the Awards export, or its number is missing from the ID List (or Projects).' });
+      out.push({ id: 'AUTO-CostShare-twice', name: 'Cost share is in both the Cost Share file and Expenditures (rows in Expenditures)',
+        formula: '=IF(COUNTA(' + L.range('Cost Share', 'Project Number') + ')>1,COUNTIF(' + L.range('Expenditures', 'Is Cost Share') + ',"Yes"),0)', expected: '0', kind: 'zero', level: 'REVIEW',
+        fix: 'Leave cost share out of the Expenditures export, so it is not counted twice.' });
+    }
+    [['Submissions', 'proposals'], ['Awards', 'award increments']].forEach(function (x) {
+      if (!L.has(x[0], 'Is Counted') || !L.has(x[0], 'Type Rule')) return;
+      out.push({ id: 'AUTO-' + x[0] + '-undefined', name: x[0] + ': rows not counted because their status or type is not in the Statuses document',
+        formula: '=COUNTIF(' + L.range(x[0], 'Is Counted') + ',"Not defined")', expected: '0', kind: 'zero', level: 'REVIEW',
+        fix: 'Data Quality lists them. Add the status or type to your Statuses document; the next load picks it up.' });
+      out.push({ id: 'AUTO-' + x[0] + '-nohistory', name: x[0] + ': rows whose record is not in Status History',
+        formula: '=COUNTIFS(' + L.range(x[0], 'Proposal ID') + ',"?*",' + L.range(x[0], 'Status') + ',"")', expected: '0', kind: 'zero', level: 'REVIEW',
+        fix: 'Data Quality lists them. The Status History export should cover every record in Awards and Submissions.' });
+    });
     if (L.has('Award Summary', 'Budget') && L.has('Awards', 'Amount')) {
       out.push({ id: 'AUTO-AwardSummary-budget', name: 'Award Summary budgets add up to the Awards tab ($ difference)',
         formula: '=ROUND(SUM(' + L.range('Award Summary', 'Budget') + ')-SUM(' + L.range('Awards', 'Amount') + '),2)', expected: '0', kind: 'zero', level: 'FAIL',
-        fix: 'Rebuild the summaries (Data Hub › Refresh now).' });
+        fix: 'Rebuild the summaries (Data Hub › Refresh summaries and checks).' });
     }
-    ['Awards', 'Submissions', 'Expenditures'].forEach(function (tab) {
+    ['Awards', 'Submissions', 'Expenditures', 'Cost Share'].forEach(function (tab) {
       if (!L.has('Monthly Summary', 'Amount') || !L.has(tab, 'Amount')) return;
       out.push({ id: 'AUTO-Monthly-' + tab, name: 'Monthly Summary matches the ' + tab + ' tab ($ difference)',
         formula: '=ROUND(SUMIFS(' + L.range('Monthly Summary', 'Amount') + ',' + L.range('Monthly Summary', 'Dataset') + ',"' + tab + '")-SUMIFS(' +
-          L.range(tab, 'Amount') + ',' + L.range(tab, 'Fiscal Year') + ',">="&CFG_firstFiscalYear),2)', expected: '0', kind: 'zero', level: 'FAIL',
-        fix: 'Rebuild the summaries (Data Hub › Refresh now). If it persists, rows have dates outside the loaded fiscal years.' });
+          L.range(tab, 'Amount') + ',' + L.range(tab, 'Fiscal Year') + ',">="&' + (settings ? settings.firstFiscalYear : 'CFG_firstFiscalYear') + '),2)', expected: '0', kind: 'zero', level: 'FAIL',
+        fix: 'Rebuild the summaries (Data Hub › Refresh summaries and checks). If it persists, rows have dates outside the loaded fiscal years.' });
     });
     if (L.has('Data Quality', 'Unmapped status')) {
-      out.push({ id: 'AUTO-Status-unmapped', name: 'Statuses missing from the Workflows table',
+      out.push({ id: 'AUTO-Status-unmapped', name: 'Statuses in Status History that are not in the Statuses document',
         formula: '=MAX(0,COUNTA(' + L.range('Data Quality', 'Unmapped status') + ')-2)', expected: '0', kind: 'zero', level: 'REVIEW',
-        fix: 'Add each listed status to the Workflows section of the Data Dictionary, with its area or "Ends the workflow".' });
+        fix: 'Data Quality lists them. Add a row for each to your Statuses document.' });
     }
+    // Year-end snapshots: what the live number is now, less what was saved.
+    var years = Object.keys(snaps || {}).sort().reverse();
+    years.forEach(function (fy) {
+      Engine.snapshots.CHECKED.forEach(function (id) {
+        var m = (measures || {})[id], saved = snaps[fy][id];
+        if (!m || saved === undefined || isNaN(saved)) return;
+        out.push({ id: 'SNAP-FY' + fy + '-' + id, name: 'FY' + fy + ' snapshot: change in ' + m.name + ' since it was saved',
+          formula: '=ROUND(' + Engine.dash.cell(m, measures, L, fy, { noDims: true, noMonths: true }).slice(1) + '-(' + saved + '),2)', expected: '0', kind: 'zero', level: 'REVIEW',
+          fix: 'A record from that year was changed or corrected in the source system. If the change is right, nothing needs fixing; the saved figure stays on ' + Engine.snapshots.TAB + '.' });
+      });
+    });
     return out;
   }
 
@@ -88,11 +117,13 @@ Engine.checks = (function () {
   /**
    * Data Quality lists, worked out from tab values (header + rows).
    * tabs: { Awards: {header, rows}, Expenditures: ..., Projects: ..., 'Award Summary': ..., Status: ... }
-   * unmapped: from Engine.workflows.snapshot.
+   * unmapped: from Engine.status.undefinedIn.
    * Returns sections: [{ title, headers, rows }].
    */
-  function dataQuality(tabs, unmapped) {
-    var out = [];
+  function dataQuality(tabs, unmapped, settings) {
+    var out = [], cat = {};
+    if (tabs.Types) { var tr = tabs.Types.header.indexOf('Rule'), tc = tabs.Types.header.indexOf('Category'); tabs.Types.rows.forEach(function (r) { cat[U.text(r[tr])] = U.text(r[tc]); }); }
+    function typeCategory(rule) { return cat[U.text(rule)] || ''; }
     function col(t, f) { return tabs[t] ? tabs[t].header.indexOf(f) : -1; }
     // Departments not in the Org Map.
     var dept = {};
@@ -123,7 +154,36 @@ Engine.checks = (function () {
       s.rows.forEach(function (r) { if (r[fs] === 'No projects' && r[act] === 'Yes') nop.push([r[key], r[sp]]); });
     }
     out.push({ title: 'Active awards with no projects in the financial system', headers: ['Proposal Key', 'Sponsor'], rows: nop });
-    out.push({ title: 'Statuses missing from the Workflows table', headers: ['Unmapped status', 'Records'],
+    // Rows that no rule covers, and submissions that their status leaves out.
+    var gone = {}, held = [], nohist = {};
+    ['Submissions', 'Awards'].forEach(function (t) {
+      if (!tabs[t]) return;
+      var T = function (n) { return col(t, n); }, ty = t === 'Submissions' ? 'Submission Type' : 'Award Type';
+      if (T('Is Counted') < 0) return;
+      tabs[t].rows.forEach(function (r) {
+        if (!U.text(r[T('Proposal ID')])) return;
+        if (T('Type Rule') >= 0 && !U.text(r[T('Type Rule')])) { var k = t + '|Type|' + (U.text(r[T(ty)]) || '(blank)'); gone[k] = (gone[k] || 0) + 1; }
+        if (!U.text(r[T('Status')])) nohist[t + '|' + U.text(r[T('Proposal ID')])] = true;
+        if (t === 'Submissions' && r[T('Is Counted')] === 'No' && /^(Original|Resubmission|Renewal|Supplement)$/.test(typeCategory(r[T('Type Rule')]))) held.push([r[T('Proposal ID')], r[T('Status')], r[T('Fiscal Year')], r[T('Amount')]]);
+      });
+    });
+    out.push({ title: 'Types not in the Statuses document', headers: ['Tab', 'Kind', 'As exported', 'Rows'], rows: Object.keys(gone).sort().map(function (k) { return k.split('|').concat([gone[k]]); }) });
+    out.push({ title: 'Records not in Status History', headers: ['Tab', 'Proposal ID'], rows: Object.keys(nohist).sort().map(function (k) { return k.split('|'); }) });
+    out.push({ title: 'Submissions not counted because of their status', headers: ['Proposal ID', 'Proposal status', 'Fiscal Year', 'Amount'], rows: held });
+    // Sub-records (4015732-01) whose program type differs from the award's own record.
+    var mixed = [], own = {}, seen = {};
+    ['Awards', 'Submissions'].forEach(function (t) {
+      var id = col(t, 'Proposal ID'), pt = col(t, 'Program Type');
+      if (id < 0 || pt < 0) return;
+      tabs[t].rows.forEach(function (r) { var k = U.text(r[id]); if (k && !(k in own)) own[k] = U.text(r[pt]); });
+    });
+    var keep = (settings && settings.ownIds) || {};
+    Object.keys(own).sort().forEach(function (k) {
+      var b = U.baseId(k);
+      if (b !== k && !keep[k] && b in own && own[b] !== own[k] && !seen[k]) { seen[k] = true; mixed.push([k, own[k] || '(blank)', b, own[b] || '(blank)']); }
+    });
+    out.push({ title: 'Supplements whose program type differs from the original award', headers: ['Supplement ID', 'Its program type', 'Original ID', 'Original program type'], rows: mixed });
+    out.push({ title: 'Statuses not in the Statuses document', headers: ['Unmapped status', 'Records'],
       rows: (unmapped || []).map(function (u) { return [u.status, u.count]; }) });
     return out;
   }

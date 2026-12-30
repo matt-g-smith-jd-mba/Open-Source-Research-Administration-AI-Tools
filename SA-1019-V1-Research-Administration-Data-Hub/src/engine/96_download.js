@@ -8,7 +8,7 @@
  */
 Engine.download = (function () {
   var U = Engine.util;
-  var TABS = ['Awards', 'Submissions', 'Expenditures', 'Projects', 'Award Summary', 'Org Map', 'Fund List'];
+  var TABS = ['Awards', 'Submissions', 'Expenditures', 'Cost Share', 'Projects', 'Award Summary', 'Org Map', 'Fund List', 'Statuses', 'Types', 'Finished Times'];
   var DIM_FIELDS = { college: 'College Code', department: 'Department Code', sponsor: 'Sponsor', pi: 'PI',
     fundingSource: 'Funding Source', type: 'Research Group', costGroup: 'Cost Group' };
 

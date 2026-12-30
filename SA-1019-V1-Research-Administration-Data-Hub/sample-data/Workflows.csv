@@ -1,0 +1,19 @@
+Workflow,Step,System status,System sub-status,Team,Clock,Waiting on,Target days,Next steps,Ends the workflow,Effective from,Effective to,Notes
+Proposal,1,Proposal in Development,,Pre-award,Stopped,,,"2, 3",No,,,
+Proposal,2,Ready to Submit,,Pre-award,Running,,2,"3, 4",No,,,
+Proposal,3,Not Submitted,,,Stopped,,,,Yes,,,
+Proposal,4,Submitted to Sponsor,,,Stopped,Sponsor,,,Yes,,,The office's work on the proposal is done
+New award,1,Award in Review,,Grants and contracts,Running,,10,"2, 3, 4, 5, 6",No,,,Used when no sub-status is given
+New award,2,Award in Review,Grants and Contracts Officer Review,Grants and contracts,Running,,10,"3, 4, 5, 6",No,,,
+New award,3,Award in Review,General Counsel Review,General counsel,Running,,5,"2, 4",No,,,
+New award,4,Award in Review,Waiting on Sponsor,Grants and contracts,On hold,Sponsor,,"2, 3",No,,,
+New award,5,Award in Review,Waiting on PI,Grants and contracts,On hold,PI,,2,No,,,
+New award,6,Award Setup,,Post-award finance,Running,,3,7,No,,,
+New award,7,Awarded,,,Stopped,,,,Yes,,,
+Modification,1,Modification in Review,,Grants and contracts,Running,,10,"2, 3, 4",No,,,
+Modification,2,Modification in Review,General Counsel Review,General counsel,Running,,5,"1, 3",No,,,
+Modification,3,Modification Hold - Sponsor,,Grants and contracts,On hold,Sponsor,,"1, 2",No,,,
+Modification,4,Modification Setup,,Post-award finance,Running,,3,5,No,,,
+Modification,5,Awarded,,,Stopped,,,,Yes,,,
+Closeout,1,Closeout in Progress,,Post-award finance,Running,,120,2,No,,,Set your own target
+Closeout,2,Closed,,,Stopped,,,,Yes,,,

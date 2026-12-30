@@ -13,7 +13,7 @@
  */
 Engine.aicopy = (function () {
   var U = Engine.util;
-  var VERSION = 1;
+  var VERSION = 2;
 
   /**
    * DATA columns. src: the Data Hub field it comes from on each tab (missing = blank on that dataset).
@@ -44,16 +44,22 @@ Engine.aicopy = (function () {
     { name: 'Instrument Type', src: { Awards: 'Instrument Type', Submissions: 'Instrument Type' }, d: 'Grant, contract, cooperative agreement and so on.' },
     { name: 'Award Type', src: { Awards: 'Award Type' }, d: 'Increment type: initial, continuation, supplement, no-cost extension and so on.' },
     { name: 'Submission Type', src: { Submissions: 'Submission Type' }, d: 'New, resubmission, renewal and so on.' },
-    { name: 'Status', src: { Awards: 'Status', Submissions: 'Status' }, d: 'Current proposal status.' },
-    { name: 'Is NCE', src: { Awards: 'Is NCE' }, d: 'Yes for no-cost extensions, which are left out of counts and medians.' },
+    { name: 'Status', src: { Awards: 'Status', Submissions: 'Status' }, d: 'Current status, from Status History.' },
+    { name: 'Sub-status', src: { Awards: 'Sub-status', Submissions: 'Sub-status' }, d: 'Current sub-status, when the system has them.' },
+    { name: 'Is NCE', src: { Awards: 'Is NCE' }, d: 'Yes for no-cost extensions.' },
+    { name: 'Is Counted', src: { Awards: 'Is Counted', Submissions: 'Is Counted' }, d: 'Yes, No, Separately (pre-proposals) or Not defined (missing from the Statuses document, so not counted). The Statuses document decides.' },
+    { name: 'Include Dollars', src: { Awards: 'Include Dollars', Submissions: 'Include Dollars' }, d: 'Yes when the amount is part of award dollars or the amount requested.' },
+    { name: 'Outcome', src: { Submissions: 'Outcome' }, d: 'Won, Not won, Undecided or Leave out (such as withdrawn).' },
+    { name: 'Decided', src: { Submissions: 'Decided' }, d: 'Yes once a submission is won or not won. The success rate uses only these.' },
+    { name: 'Is Original', src: { Submissions: 'Is Original' }, d: 'Yes for counted submissions that are not supplements.' },
     { name: 'Is New', src: { Awards: 'Is New' }, d: 'Yes for the first increment of a new award.' },
-    { name: 'Was Awarded', src: { Submissions: 'Was Awarded' }, d: 'Yes when the proposal later received an award.' },
+    { name: 'Was Awarded', src: { Submissions: 'Was Awarded' }, d: 'Yes when the proposal has an award in Awards. For the success rate use Outcome.' },
     { name: 'Days to Award', src: { Submissions: 'Days to Award' }, d: 'Days from submission to the first award date.' },
     { name: 'Cost Category', src: { Expenditures: 'Cost Category' }, d: 'Expenditure category.' },
     { name: 'Cost Group', src: { Expenditures: 'Cost Group' }, d: 'Direct or Indirect (F&A).' },
-    { name: 'Is Cost Share', src: { Expenditures: 'Is Cost Share' }, d: 'Yes for institutional cost share, which the expenditure measures leave out.' },
+    { name: 'Is Cost Share', src: { Expenditures: 'Is Cost Share' }, d: 'Yes for institutional cost share, from the Cost Share file or from cost share projects. Every spending measure leaves it out except cost share spent.' },
     { name: 'Amount', src: { Awards: 'Amount', Submissions: 'Amount', Expenditures: 'Amount' }, d: 'Dollars: awarded, requested, or spent.' },
-    { name: 'Count', d: 'Awards: 1, or 0 for a no-cost extension. Submissions: 1. Expenditures: 0. A shortcut; the measures count rows.' }
+    { name: 'Count', d: 'Awards and submissions: 1, or 0 for a row that counts leave out. Expenditures: 0. A shortcut; the measures count rows.' }
   ];
   var NAMES = COLUMNS.map(function (c) { return c.name; });
   var TABS = ['Awards', 'Submissions', 'Expenditures'];
@@ -109,6 +115,14 @@ Engine.aicopy = (function () {
       var v = (input.tabs && input.tabs[t]) || [];
       counts[t] = 0;
       if (v.length < 2) return;
+      // Cost share kept in its own file joins the expenditure rows here, marked "Is Cost Share = Yes".
+      var cs = t === 'Expenditures' ? (input.tabs && input.tabs['Cost Share']) || [] : [];
+      if (cs.length > 1) {
+        var ch = cs[0].map(String), eh = v[0].map(String);
+        v = v.concat(cs.slice(1).filter(function (r) { return r.some(function (x) { return x !== ''; }); }).map(function (r) {
+          return eh.map(function (h) { if (h === 'Is Cost Share') return 'Yes'; var i = ch.indexOf(h); return i < 0 ? '' : r[i]; });
+        }));
+      }
       var c = idx(v[0]);
       var get = function (r, col) {
         if (col.name === 'College Name' || col.name === 'Department Name') {
@@ -120,16 +134,20 @@ Engine.aicopy = (function () {
         var i = c(col.src[t]);
         return i < 0 ? '' : r[i];
       };
-      var blank = function (r) { return r.every(function (x) { return x === '' || x === null || x === undefined; }); };
-      if (t !== 'Expenditures') {
-        var nce = c('Is NCE');
+      // Award history from before the first fiscal year completes budgets in the Data Hub; it is not part of the copy.
+      var fyc = c('Fiscal Year'), first = Number((input.settings || {}).firstFiscalYear) || 0;
+      var blank = function (r) {
+        return r.every(function (x) { return x === '' || x === null || x === undefined; }) || (fyc >= 0 && Number(r[fyc]) > 1900 && Number(r[fyc]) < first);
+      };
+      if (t === 'Awards' || t === 'Submissions') {
+        var nce = c('Is NCE'), cnt = c('Is Counted');
         v.slice(1).forEach(function (r, k) {
           if (blank(r)) return;
           rows.push(COLUMNS.map(function (col) {
             if (col.name === 'Dataset') return t;
             if (col.name === 'Data Hub row') return k + 2;
             if (col.name === 'Data Hub rows') return 1;
-            if (col.name === 'Count') return t === 'Awards' && nce >= 0 && U.text(r[nce]) === 'Yes' ? 0 : 1;
+            if (col.name === 'Count') return (cnt >= 0 ? U.text(r[cnt]) !== 'Yes' : t === 'Awards' && nce >= 0 && U.text(r[nce]) === 'Yes') ? 0 : 1;
             return get(r, col);
           }));
           counts[t]++;
@@ -225,19 +243,34 @@ Engine.aicopy = (function () {
     out = out.concat(section('Measures', ['Measure ID', 'Name', 'Description', 'Format', 'Dataset', 'Aggregation', 'Value column', 'Filters', 'Second measure', 'In this copy', 'How to work it out'],
       Object.keys(ms).filter(function (id) { return ms[id].on !== false; }).map(function (id) {
         var m = ms[id], how = recipe(m, ms);
-        return [id, m.name, m.description, m.format, m.dataset, m.agg, U.text(m.value).replace(/^=/, ''), m.filters, m.second,
+        if (m.dataset === 'Cost Share') return [id, m.name, m.description, m.format, m.dataset, m.agg, U.text(m.value), m.filters, '', 'No: included in exp_costshare', ''];
+        return [id, m.name, m.description, m.format, m.dataset, m.agg, U.text(m.value).replace(/^=/, ''), m.filters, /^ratio$/i.test(m.agg) ? m.second : '',
           how ? 'Yes' : 'No: see the dashboard (' + m.dataset + ')', how];
       })));
     out = out.concat(section('Notes', ['Topic', 'Note'], (input.notes || []).filter(function (n) { return n[0]; }).map(function (n) { return [U.text(n[0]), U.text(n[1])]; })));
     var ch = input.checks || [];
     out = out.concat(section('Checks', ch.length ? ch[0].map(String) : ['Check'], ch.slice(1).filter(function (r) { return r[0]; })));
-    var mo = input.monthly || [];
+    var mo = withCostShare(input.monthly || []);
     out = out.concat(section('Monthly Summary', mo.length ? mo[0].map(String) : ['Dataset'], mo.slice(1).filter(function (r) { return r[0]; })));
     var hiddenList = [];
     Object.keys(vis.hidden).forEach(function (t) { Object.keys(vis.hidden[t]).forEach(function (f) { hiddenList.push([t, f]); }); });
     out = out.concat(section('Hidden fields', ['Dataset', 'Field'], hiddenList));
     var w = out.reduce(function (n, r) { return Math.max(n, r.length); }, 1);
     return out.map(function (r) { var x = r.slice(); while (x.length < w) x.push(''); return x; });
+  }
+
+  /** Monthly Summary with the Cost Share file's rows added to the Expenditures rows, as DATA has them. */
+  function withCostShare(mo) {
+    if (mo.length < 2) return mo;
+    var c = idx(mo[0]), cs = {}, k = function (r) { return r[c('Fiscal Year')] + '|' + r[c('Fiscal Month')]; };
+    mo.slice(1).forEach(function (r) { if (r[0] === 'Cost Share') cs[k(r)] = r; });
+    return [mo[0]].concat(mo.slice(1).filter(function (r) { return r[0] !== 'Cost Share'; }).map(function (r) {
+      var x = r[0] === 'Expenditures' && cs[k(r)];
+      if (!x) return r;
+      var o = r.slice();
+      ['Rows', 'Amount', 'Cost Share'].forEach(function (n) { o[c(n)] = Math.round(((Number(r[c(n)]) || 0) + (Number(x[c(n)]) || 0)) * 100) / 100; });
+      return o;
+    }));
   }
 
   /** Read GUIDE back into sections: { About: [[...]], Measures: [header, ...rows], ... }. */

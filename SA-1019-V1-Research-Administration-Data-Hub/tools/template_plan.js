@@ -13,7 +13,8 @@ const parseCsv = require('./csv').parse;
 
 const [folder, outFile] = process.argv.slice(2);
 const FILES = { awards: 'InfoEd_Awards.csv', submissions: 'InfoEd_Submissions.csv', expenditures: 'Oracle_Expenditures.csv',
-  projects: 'Oracle_Projects.csv', orgmap: 'Org_Map.csv', funds: 'Fund_List.csv', status: 'InfoEd_Status.csv' };
+  projects: 'Oracle_Projects.csv', orgmap: 'Org_Map.csv', funds: 'Fund_List.csv', statuses: 'Statuses.csv', types: 'Types.csv', wfsteps: 'Workflows.csv',
+  history: 'Status_History.csv', costshare: 'Cost_Share.csv' };
 
 const settingsRows = E.settings.templateRows();
 settingsRows.forEach(r => { if (r[0] === 'Sample data loaded') r[1] = 'Yes'; });
@@ -27,27 +28,23 @@ for (const [id, f] of Object.entries(FILES)) {
   prepared[id] = E.load.prepare(id, rows[0], rows.slice(1), config, settings);
   if (prepared[id].problems.some(p => p.level === 'FAIL')) throw new Error(id + ': ' + JSON.stringify(prepared[id].problems));
 }
+const today = E.util.date(process.env.TODAY || new Date().toISOString().slice(0, 10));
+const st = require('./status_steps')(E, prepared, settings, today);
 const plan = E.workbook.plan(prepared, config, settings, { platform: 'values', measures: E.measures.defaults() });
 const byName = {};
 plan.sheets.forEach(s => { byName[s.name] = s; });
 // Settings: keep each setting's typed value; the "Today" row stays a live formula.
-const st = byName.Settings;
-st.rows.forEach((r, i) => { if (i && settingsRows[i] && settingsRows[i][0] === r[0]) r[1] = settingsRows[i][1]; });
-st.rows.forEach(r => { if (String(r[0]).indexOf('Today') === 0) r[1] = '=TODAY()'; });
-st.rows.forEach(r => { if (r[0] === 'Sample data loaded') r[1] = 'Yes'; });
+const cfgTab = byName.Settings;
+cfgTab.rows.forEach((r, i) => { if (i && settingsRows[i] && settingsRows[i][0] === r[0]) r[1] = settingsRows[i][1]; });
+cfgTab.rows.forEach(r => { if (String(r[0]).indexOf('Today') === 0) r[1] = '=IF(ISNUMBER(' + plan.names.CFG_asOf.replace('Settings!', '') + '),' + plan.names.CFG_asOf.replace('Settings!', '') + ',TODAY())'; });
+cfgTab.rows.forEach(r => { if (r[0] === 'Sample data loaded') r[1] = 'Yes'; });
 
-// Status Tracking and Data Quality from the sample status report.
-const today = E.util.date(process.env.TODAY || new Date().toISOString().slice(0, 10));
-const wfRows = E.workflows.templateRows();
-const wf = E.workflows.parse(wfRows);
-const sp = prepared.status;
-const c = n => sp.header.indexOf(n);
-const report = sp.rows.map(r => ({ id: r[c('Record ID')], workflow: r[c('Workflow')], status: r[c('Status')], date: r[c('Status Date')] }));
-const snap = E.workflows.snapshot(report, [], wf, today, settings);
-const H = E.workflows.TRACK_HEADERS;
-const tracking = { name: 'Status Tracking', rows: [H].concat(snap.tracking.map(t => H.map(k => t[k]))), hidden: true, freeze: 1, dateCols: [4, 7, 13, 14] };
-const qualitySections = E.checks.dataQuality({}, snap.unmapped);
-qualitySections.sort((a, b) => (b.title.indexOf('Workflows') >= 0) - (a.title.indexOf('Workflows') >= 0));
+// Status Tracking, Finished Times and Data Quality from the sample Status History.
+const at = (H, names) => names.map(n => H.indexOf(n) + 1);
+const tracking = { name: 'Status Tracking', rows: st.tracking, hidden: true, freeze: 1, textCols: [1, 2], dateCols: at(E.workflows.TRACK_HEADERS, ['Status Date', 'Area Entered', 'Workflow Entered']) };
+const finished = { name: 'Finished Times', rows: st.finished, hidden: true, freeze: 1, textCols: [1, 2], dateCols: at(E.workflows.FINISHED_HEADERS, ['Entered', 'Left']) };
+const qualitySections = E.checks.dataQuality({}, st.unmapped);
+qualitySections.sort((a, b) => (b.headers[0] === 'Unmapped status') - (a.headers[0] === 'Unmapped status'));
 const qh = 2 + qualitySections.reduce((m, s) => Math.max(m, s.rows.length), 0);
 const qw = qualitySections.reduce((w, s) => w + s.headers.length + 1, 0);
 const grid = Array.from({ length: qh }, () => new Array(qw).fill(''));
@@ -60,8 +57,8 @@ qualitySections.forEach(s => {
 });
 
 const fields = E.dictionary.templateRows(presetIds);
-const dictRows = [['Fields']].concat(fields).concat([[''], ['Workflows']]).concat(wfRows).concat([[''], ['Notes']]).concat([E.template.NOTE_HEADERS]).concat(E.template.NOTES);
-const sectionRows = [1, fields.length + 3, fields.length + 3 + wfRows.length + 2];
+const dictRows = [['Fields']].concat(fields).concat([[''], ['Notes']]).concat([E.template.NOTE_HEADERS]).concat(E.template.NOTES);
+const sectionRows = [1, fields.length + 3];
 
 const sheets = [];
 E.template.TABS.forEach(t => {
@@ -75,7 +72,9 @@ E.template.TABS.forEach(t => {
     case 'Measures': s = { name: t.name, rows: E.measures.templateRows(), textAll: true, freeze: 1 }; break;
     case 'Charts': s = { name: t.name, rows: E.pages.chartRows(), freeze: 1 }; break;
     case 'Status Tracking': s = tracking; break;
-    case 'Finished Times': s = { name: t.name, rows: [E.workflows.FINISHED_HEADERS], freeze: 1 }; break;
+    case 'Finished Times': s = finished; break;
+    case 'Year-End Snapshots': s = { name: t.name, rows: [E.snapshots.HEADERS], freeze: 1 }; break;
+    case 'Org Map Additions': s = { name: t.name, rows: [E.hierarchy.HEAD], textAll: true, freeze: 1 }; break;
     case 'Data Quality': s = { name: t.name, rows: grid, freeze: 2 }; break;
     case 'Log': s = { name: t.name, rows: [['When', 'Action', 'Detail', 'Status', 'Rows', 'Who'], [{ d: E.util.iso(today) }, 'Template', 'Built with made-up sample data for Example University.', 'OK', '', '']] }; break;
     default: s = byName[t.name];
@@ -85,6 +84,6 @@ E.template.TABS.forEach(t => {
   s.kind = t.kind;
   sheets.push(s);
 });
-const enc = v => (v && typeof v === 'object' && typeof v.getTime === 'function') ? { d: E.util.iso(v) } : v;
+const enc = v => (v && typeof v === 'object' && typeof v.getTime === 'function') ? { d: E.util.iso(v), t: [v.getHours(), v.getMinutes(), v.getSeconds()] } : v;
 fs.writeFileSync(outFile, JSON.stringify({ names: plan.names, sheets: sheets.map(s => ({ ...s, rows: s.rows.map(r => r.map(enc)) })) }));
 console.log(sheets.map(s => s.name + ' ' + s.rows.length).join(' · '));

@@ -36,15 +36,17 @@ Engine.summaries = (function () {
   /** Group latest increments by Proposal Key (base number when joining on base). */
   function awardKeys(header, rows, settings) {
     var k = header.indexOf('Proposal ID'), d = header.indexOf('Award Date');
-    var best = {};
+    var best = {}, own = settings.ownIds || {};
     for (var i = 0; i < rows.length; i++) {
       var id = U.text(rows[i][k]);
       if (!id) continue;
-      var key = settings.joinOnBase ? U.baseId(id) : id;
+      var key = settings.joinOnBase && !own[id] ? U.baseId(id) : id;
       var dt = rows[i][d];
-      var t = dt instanceof Date ? dt.getTime() : -Infinity;
+      var t = U.date(dt) ? U.date(dt).getTime() : -Infinity;
       var b = best[key];
-      if (!b || t >= b.t) best[key] = { t: t, row: i + 2 };
+      // The award's own rows describe it; rows of a sub-record (4015732-01) do so only when it has none of its own.
+      var exact = id === key;
+      if (!b || (exact && !b.exact) || (exact === b.exact && t >= b.t)) best[key] = { t: t, row: i + 2, exact: exact };
     }
     return Object.keys(best).sort().map(function (key) { return { key: key, row: best[key].row }; });
   }
@@ -54,6 +56,7 @@ Engine.summaries = (function () {
     var A = function (f) { return L.range('Awards', f); };
     var P = function (f) { return L.range('Projects', f); };
     var E = function (f) { return L.range('Expenditures', f); };
+    var K = function (f) { return L.range('Cost Share', f); };
     var c = function (f) { return L.col('Award Summary', f) + r; };
     var latest = function (f) { return '=IFERROR(INDEX(' + A(f) + ',' + c('Latest Increment Row') + ')&"","")'; };
     var key = c('Proposal Key');
@@ -72,10 +75,10 @@ Engine.summaries = (function () {
       '=IFERROR(1/(1/MINIFS(' + A('Start Date') + ',' + A('Proposal Key') + ',' + key + ')),"")',
       '=IFERROR(1/(1/MAXIFS(' + A('End Date') + ',' + A('Proposal Key') + ',' + key + ')),"")',
       '=IFERROR(1/(1/MAXIFS(' + A('Award Date') + ',' + A('Proposal Key') + ',' + key + ')),"")',
-      '=COUNTIFS(' + A('Proposal Key') + ',' + key + ',' + A('Is NCE') + ',"No")',
+      '=COUNTIFS(' + A('Proposal Key') + ',' + key + ',' + A('Is Counted') + ',"Yes")',
       '=SUMIFS(' + A('Amount') + ',' + A('Proposal Key') + ',' + key + ')',
       '=SUMIFS(' + E('Amount') + ',' + E('Proposal Key') + ',' + key + ',' + E('Is Cost Share') + ',"No")',
-      '=SUMIFS(' + E('Amount') + ',' + E('Proposal Key') + ',' + key + ',' + E('Is Cost Share') + ',"Yes")',
+      '=SUMIFS(' + E('Amount') + ',' + E('Proposal Key') + ',' + key + ',' + E('Is Cost Share') + ',"Yes")+SUMIFS(' + K('Amount') + ',' + K('Proposal Key') + ',' + key + ')',
       '=COUNTIFS(' + P('Proposal Key') + ',' + key + ',' + P('Is Cost Share') + ',"No",' + P('Is Closed') + ',"<>Cancel*")', // "Canceled" now; copies made by older versions wrote "Cancelled"
       '=COUNTIFS(' + P('Proposal Key') + ',' + key + ',' + P('Is Cost Share') + ',"No",' + P('Is Closed') + ',"Yes")',
       '=IF(' + c('Projects') + '=0,"No projects",IF(' + c('Closed Projects') + '=' + c('Projects') + ',"Closed","Open"))',
@@ -104,7 +107,7 @@ Engine.summaries = (function () {
   function monthlyRows(years, settings, L) {
     var out = [MONTHLY_HEADERS.slice()];
     var r = 2;
-    ['Awards', 'Submissions', 'Expenditures'].forEach(function (tab) {
+    ['Awards', 'Submissions', 'Expenditures', 'Cost Share'].forEach(function (tab) {
       years.forEach(function (fy) {
         for (var fm = 1; fm <= 12; fm++) {
           var c = function (f) { return L.col('Monthly Summary', f) + r; };
@@ -117,10 +120,10 @@ Engine.summaries = (function () {
             row.push('=' + X.ifs('SUMIFS', R('Amount'), base.concat([[R('Cost Group'), '"Indirect"'], [R('Is Cost Share'), '"No"']])));
             row.push('=' + X.ifs('SUMIFS', R('Amount'), base.concat([[R('Is Cost Share'), '"Yes"']])));
             row.push('');
-          } else if (tab === 'Awards') {
-            row.push('', '', '', '=' + X.ifs('COUNTIFS', null, base.concat([[R('Is NCE'), '"No"']])));
+          } else if (tab === 'Cost Share') {
+            row.push('', '', '=' + X.ifs('SUMIFS', R('Amount'), base), '');
           } else {
-            row.push('', '', '', c('Rows').replace(/^/, '='));
+            row.push('', '', '', '=' + X.ifs('COUNTIFS', null, base.concat([[R('Is Counted'), '"Yes"']])));
           }
           out.push(row);
           r++;

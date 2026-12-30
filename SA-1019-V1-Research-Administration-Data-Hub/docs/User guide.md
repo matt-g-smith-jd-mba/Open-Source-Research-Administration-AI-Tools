@@ -26,14 +26,14 @@ The tabs under the header are the pages.
 - **Cost share spent.** Institutional cost share on sponsored projects, same months each year.
 - **Awards received through the year.** Running total of award dollars from the first month of the fiscal year.
 - **Proposals submitted through the year.** Running count of submissions from the first month of the fiscal year.
-- **Busy months: award increments received each month.** Darker means more award increments. No-cost extensions are not counted.
+- **Busy months: award increments received each month.** Darker means more award increments. The Statuses document says which award types count.
 - **Top 10 sponsors by awards received.** Ranked by the current year. Bars are this year; dots are the same months of earlier years.
 
 **Proposal Submissions**
 
 - **Key figures.** Headline figures with the change on last year.
 - **Submissions by fiscal year.** Count of proposals submitted in the same months of each year.
-- **Success rate by fiscal year submitted.** Share of submissions whose proposal later received an award. Recent years rise as decisions come in.
+- **Success rate by fiscal year submitted.** Won, out of those decided (won or not won). Proposals still awaiting a decision and withdrawn ones are left out.
 - **Submissions by college.** Current year, with dots for the same months of earlier years.
 - **Amount requested by funding source.** Current year, with dots for earlier years.
 - **Proposals submitted through the year.** Running count from the first month of the fiscal year.
@@ -42,10 +42,10 @@ The tabs under the header are the pages.
 **Awards Received**
 
 - **Key figures.** Headline figures with the change on last year.
-- **Award dollars by fiscal year and program type.** Research combines Basic, Applied and Development, as in the HERD Survey. No-cost extensions are not counted.
+- **Award dollars by fiscal year and program type.** Research combines Basic, Applied and Development, as in the HERD Survey.
 - **Funding source mix.** Share of award dollars, same months each year.
 - **Awards by college.** Current year, with dots for earlier years. Click a college to focus the page on it.
-- **Award size.** Number of award increments in each size bracket this year. No-cost extensions are not counted.
+- **Award size.** Number of award increments in each size bracket this year, for the award types that count.
 - **Top 10 principal investigators by award dollars.** Ranked by the current year. The PI is the one named on each increment.
 
 **Expenditures**
@@ -69,7 +69,8 @@ The tabs under the header are the pages.
 - **Unspent by department (top 10).** Ranked by the current year; dots are earlier years.
 - **Unspent by sponsor (top 10).** Ranked by the current year; dots are earlier years.
 - **Overspent closed awards.** Spending above the awarded budget, all years.
-- **Service levels: items waiting in each area today.** From the daily status report and your Workflows table. Days count from when the item entered the area, holds included.
+- **Service levels: items waiting in each area today.** From Status History and your Workflows. Targets count only the days a team had the item; time on hold is shown apart.
+- **Median days to finish, by type.** From the first workflow status to the last (for example, award received to awarded), for initial awards, supplements, continuations and so on. Builds up from go-live.
 - **Advance spending accounts.** Accounts opened so work can start before the award arrives: how long each has been open and how much has been spent. *(Coming soon until its data is loaded.)*
 - **Award closeouts.** Awards past their end date with final reports and invoices due, by days until due and days overdue. *(Coming soon until its data is loaded.)*
 - **Accounts receivable.** Amounts billed to sponsors and not yet paid, by age: 0–30, 31–60, 61–90 and over 90 days. *(Coming soon until its data is loaded.)*
@@ -103,10 +104,13 @@ A department's college is its college **today**. If a department moved, its hist
 
 ### How some numbers are counted
 
-- **Awards received** counts award increments. No-cost extensions are left out of counts and medians.
-- **Expenditures** are direct plus indirect (F&A) costs. Cost share is left out and shown separately.
+- **Awards received** counts award increments. Your institution's Statuses document says which award types count; usually no-cost extensions and corrections do not.
+- **Proposals submitted** counts new, resubmitted and renewal proposals and supplements. Continuations, pre-proposals, no-cost extensions and proposals not yet submitted are left out.
+- **Expenditures** are direct plus indirect (F&A) costs. Cost share is never added to them; it is shown separately.
 - **Effective indirect cost rate** is indirect costs divided by direct costs, for the same rows.
-- **Success rate** is the share of submissions whose proposal later received an award. Recent submissions may still be pending, so the current year's rate rises over time.
+- **Median days to award** covers original proposals only, not supplements.
+- **Success rate** is the proposals won divided by the proposals decided (won or not won). Proposals still awaiting a decision and withdrawn proposals are left out. **Awaiting a decision** shows how many are undecided; for a recent year the rate rests on fewer proposals and will move as decisions come in.
+- **Pre-proposals** have their own count and are not part of proposals submitted.
 - **Pace** on Portfolio Health compares the share of the budget spent with the share of the award's time that has passed.
 
 ## 5. Downloading a chart

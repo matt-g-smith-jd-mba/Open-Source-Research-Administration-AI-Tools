@@ -86,19 +86,19 @@ test('presets find columns, including the status report\'s blank date header', (
   assert.equal(best.result.cols['Department'], 8);
   assert.equal(best.result.cols['Prime Sponsor'], 5);
   const statusHdr = ['Institution Number', 'Current Proposal Status', null, 'Project Title', 'Awarded Increment Award Date'];
-  const st = E.presets.resolve('status', statusHdr, E.presets.byId('infoed-status').map);
+  const st = E.presets.resolve('history', statusHdr, E.presets.byId('status-history').map);
   assert.equal(st.cols['Status Date'], 2);
   assert.equal(st.missing.length, 0);
-  const named = E.presets.resolve('status', ['Institution Number', 'Current Proposal Status', 'Status Date'], E.presets.byId('infoed-status').map);
+  const named = E.presets.resolve('history', ['Institution Number', 'Current Proposal Status', 'Status Date'], E.presets.byId('status-history').map);
   assert.equal(named.cols['Status Date'], 2);
   const bad = E.presets.resolve('awards', ['Foo', 'Bar'], E.presets.byId('infoed-awards').map);
   assert.ok(bad.missing.includes('Amount'));
 });
 
 test('Data Dictionary round trip keeps presets, restores deleted rows, orders calculated fields', () => {
-  const rows = E.dictionary.templateRows({ awards: 'infoed-awards', status: 'infoed-status' });
+  const rows = E.dictionary.templateRows({ awards: 'infoed-awards', history: 'status-history' });
   assert.deepEqual(Array.from(rows[0]), Array.from(E.dictionary.HEADERS));
-  const statusDate = rows.find(r => r[0] === 'Status' && r[1] === 'Status Date');
+  const statusDate = rows.find(r => r[0] === 'Status History' && r[1] === 'Status Date');
   assert.match(statusDate[2], /blank header after Current Proposal Status/);
   // Delete one standard row and add a custom field.
   const edited = rows.filter(r => !(r[0] === 'Awards' && r[1] === 'Prime Sponsor'));
@@ -109,14 +109,14 @@ test('Data Dictionary round trip keeps presets, restores deleted rows, orders ca
   assert.ok(names.includes('Activity Code'));
   assert.ok(names.indexOf('Proposal Key') > names.indexOf('Amount'));
   assert.ok(names.indexOf('College Code') > names.indexOf('Department Code'));
-  const st = E.presets.resolve('status', ['Institution Number', 'Current Proposal Status', ''], E.dictionary.names(cfg, 'status'),
-    cfg.datasets.status.fields.filter(f => !f.calc));
+  const st = E.presets.resolve('history', ['Institution Number', 'Current Proposal Status', ''], E.dictionary.names(cfg, 'history'),
+    cfg.datasets.history.fields.filter(f => !f.calc));
   assert.equal(st.cols['Status Date'], 2);
 });
 
 test('load.prepare types values, skips early years and reports problems', () => {
   const cfg = E.dictionary.parse(E.dictionary.templateRows({ awards: 'infoed-awards' }));
-  const s = E.settings.parse([['First fiscal year to load', 2024]]);
+  const s = E.settings.parse([['First fiscal year to load', 2024], ['Load earlier award history', 'No']]);
   const hdr = ['Institution Number', 'Sponsor/Scheme Name', 'Associated Department - Proposal Primary', 'Awarded Increment Award Date', 'Award Increment Total Sponsor Costs', 'Award Increment Award Type'];
   const rows = [
     ['1001', 'NSF', '110 Biology', '2025-08-01', '$10,000', 'Initial'],
@@ -166,52 +166,144 @@ test('Award Summary keys by base number and picks the latest increment', () => {
   same(keys.map(k => [k.key, k.row]), [['100', 3], ['200', 4]]);
 });
 
-test('workflow snapshots keep the area entry date and save finished times', () => {
-  const map = E.workflows.parse(E.workflows.templateRows().map(r => r.slice()).map((r, i) => {
-    if (r[1] === 'Award Received') r[4] = 30;
-    if (r[1] === 'Award Setup in Progress') r[4] = 10;
-    return r;
-  }));
-  const s = E.settings.parse([]);
-  const day1 = d('2026-12-01');
-  const r1 = E.workflows.snapshot([
-    { id: 'A', status: 'Award Received', date: d('2026-11-01') },
-    { id: 'A', status: 'Award Received', date: d('2026-11-01') }, // a second increment of the same record
-    { id: 'B', status: 'Award Setup in Progress', date: d('2026-11-25') },
-    { id: 'C', status: 'Something new', date: d('2026-11-20') },
-    { id: 'D', status: 'Awarded', date: d('2026-10-01') }
-  ], [], map, day1, s);
-  assert.equal(r1.tracking.length, 2);
-  const a1 = r1.tracking.find(t => t['Record ID'] === 'A');
-  assert.equal(a1['Days in Area'], 30);
-  assert.equal(a1['Over Target'], 'No');
-  assert.equal(a1['Age Group'], '16–30 days');
-  same(r1.unmapped.map(u => u.status), ['Something new']);
-  // Day 2: A moves to a hold inside Award Review (entry date kept); B finishes setup.
-  const day2 = d('2026-12-10');
-  const r2 = E.workflows.snapshot([
-    { id: 'A', status: 'Award Review Hold - Waiting on Sponsor', date: d('2026-12-05') },
-    { id: 'B', status: 'Awarded', date: d('2026-12-08') }
-  ], r1.tracking, map, day2, s);
-  const a2 = r2.tracking.find(t => t['Record ID'] === 'A');
-  assert.equal(U.iso(a2['Area Entered']), '2026-11-01');
-  assert.equal(a2['Days in Area'], 39);
-  assert.equal(a2['Days in Status'], 5);
-  assert.equal(a2['Over Target'], 'Yes');
-  assert.equal(a2['Hold reason'], 'Waiting on Sponsor');
-  assert.equal(r2.finished.length, 1);
-  assert.equal(r2.finished[0]['Area'], 'Award Setup');
-  assert.equal(r2.finished[0]['Days'], 13);
-  const ag = E.workflows.aging(r2.tracking, map, s);
-  const rev = ag.find(x => x.area === 'Award Review');
-  assert.equal(rev.count, 1);
-  assert.equal(rev.over, 1);
-  same(Array.from(rev.byGroup), [0, 0, 1, 0]);
-  assert.equal(rev.holds['Waiting on Sponsor'], 1);
-  // Business days option.
-  const sb = E.settings.parse([['Count business days', 'Yes']]);
-  const r3 = E.workflows.snapshot([{ id: 'X', status: 'Award Received', date: d('2026-12-04') }], [], map, d('2026-12-11'), sb);
-  assert.equal(r3.tracking[0]['Days in Area'], 5);
+/** The Statuses document's three tabs from short rows, checked and completed. */
+function docs(statuses, types, steps) {
+  const cfg = E.dictionary.parse(E.dictionary.templateRows({})), s = E.settings.parse([]);
+  const P = (id, h, rows) => E.load.prepare(id, h, rows, cfg, s);
+  const out = { statuses: P('statuses', ['System status', 'System sub-status', 'Dashboard status', 'Counts as submitted', 'Award state', 'Outcome', 'Effective from', 'Effective to'], statuses),
+    types: P('types', ['Record', 'System type', 'Category', 'Counts', 'Include dollars', 'Include in days to award', 'Effective from', 'Effective to'], types),
+    wfsteps: P('wfsteps', ['Workflow', 'System status', 'System sub-status', 'Team', 'Clock', 'Waiting on', 'Target days', 'Ends the workflow'], steps || []) };
+  out.problems = E.status.complete(out);
+  out.R = E.status.rules(out.statuses, out.types);
+  out.map = E.workflows.parse([out.wfsteps.header].concat(out.wfsteps.rows), out.R);
+  return out;
+}
+const ST = [['Draft', '', '', 'No', 'None', 'Undecided'], ['Submitted', '', '', 'Yes', 'None', 'Undecided'], ['Declined', '', '', 'yes', 'None', 'not won'], ['Withdrawn', '', '', 'Yes', 'None', 'Leave out'],
+  ['Review', '', '', 'Yes', 'Pending', 'Won'], ['Review', 'Counsel', '', '', '', ''], ['Hold - Sponsor', '', 'Review', 'Yes', 'Pending', 'Won'], ['Awarded', '', '', 'Yes', 'Open', 'Won'], ['Done', '', '', 'Yes', 'Closed', 'Won']];
+const TY = [['Submission', 'New', 'Original', 'Yes', 'Yes', 'Yes'], ['Submission', 'Supplement', 'Supplement', 'Yes', 'Yes', 'No'], ['Submission', 'Pre-Proposal', 'Pre-proposal', 'Separately', 'Yes', 'No'], ['Award', 'Initial', 'Original', 'Yes', 'Yes', '']];
+const WF = [['New award', 'Review', '', 'Contracts', 'Running', '', 10, 'No'], ['New award', 'Review', 'Counsel', 'Counsel', 'Running', '', 5, 'No'], ['New award', 'Hold - Sponsor', '', 'Contracts', 'On hold', 'Sponsor', '', 'No'], ['New award', 'Awarded', '', '', 'Stopped', '', '', 'Yes']];
+const HH = ['Proposal ID', 'Action Number', 'Action Type', 'Status', 'Sub-status', 'Status Date', 'Sequence'];
+function hist(rows, asOf) {
+  const cfg = E.dictionary.parse(E.dictionary.templateRows({})), p = E.load.prepare('history', HH, rows, cfg, E.settings.parse([]));
+  E.status.tidyHistory(p);
+  return { p, by: E.status.index(p, asOf ? d(asOf) : null) };
+}
+function subs(rows, h, R) {
+  const cfg = E.dictionary.parse(E.dictionary.templateRows({ submissions: 'infoed-submissions' }));
+  const p = E.load.prepare('submissions', ['Proposal ID', 'Action Number', 'Sponsor', 'Department', 'Submission Type', 'Submission Date', 'Amount', 'Status'], rows.map(x => [x[0], x[3] || '', 'NSF', '1', x[1], x[2], 5, x[4] || 'ignored']), cfg, E.settings.parse([['First fiscal year to load', 2015]]));
+  E.status.fillSubmissions(p, h, R);
+  const c = n => p.header.indexOf(n);
+  return { p, rows: p.rows.map(r => ({ status: r[c('Status')], rule: r[c('Status Rule')], outcome: r[c('Outcome Rule')], type: r[c('Type Rule')], how: r[c('Status Matched By')] })) };
+}
+
+test('Statuses document: sub-statuses borrow blanks, choices are tidied, and mistakes are refused', () => {
+  const D = docs(ST, TY, WF);
+  same(D.problems, []);
+  same([D.R.status('review', 'COUNSEL').state, D.R.status('Hold - Sponsor').dash, D.R.status('Review', 'Someone new').rule, D.R.status('Nope')], ['Pending', 'Review', 'Review', null]);
+  same([D.R.knows('Review', 'Counsel'), D.R.knows('Review', 'Someone new')], [true, false]);
+  same([D.R.type('Submission', 'New *').category, D.R.type('Award', 'New')], ['Original', null]);
+  const bad = (st, ty) => docs(st || ST, ty || TY).problems.filter(p => p.level === 'FAIL').map(p => p.message).join(' ');
+  assert.match(bad(ST.concat([['Awarded', '', '', 'No', 'Open', 'Won']])), /more than one row in effect.*Awarded/);
+  assert.match(bad(ST.concat([['New one', '', '', 'Maybe', 'Open', 'Won']])), /must be Yes, No. Found: Maybe/);
+  assert.match(bad(ST.concat([['New one', '', '', 'Yes', '', 'Won']])), /fill in.*New one/);
+  assert.match(bad(ST.concat([['New one', '', '', 'Yes', 'Open', 'Won', '7/1/2026', '6/30/2026']])), /"Effective from" is after/);
+  assert.match(bad([]), /no rows/);
+});
+
+test('rules that change from a date leave earlier records as they were', () => {
+  const D = docs(ST.filter(r => r[0] !== 'Withdrawn').concat([['Withdrawn', '', '', 'Yes', 'None', 'Leave out', '', '6/30/2026'], ['Withdrawn', '', '', 'Yes', 'None', 'Not won', '7/1/2026', '']]), TY);
+  same(D.problems, []);
+  const h = hist([['A', '', '', 'Submitted', '', '2026-05-01', ''], ['A', '', '', 'Withdrawn', '', '2026-08-01', ''], ['B', '', '', 'Submitted', '', '2026-07-05', ''], ['B', '', '', 'Withdrawn', '', '2026-08-01', '']]);
+  const r = subs([['A', 'New', '2026-05-01'], ['B', 'New', '2026-07-05']], h.by, D.R).rows;
+  same(r.map(x => x.outcome), ['Withdrawn', 'Withdrawn (from 2026-07-01)']);
+  // The log of changes tells a new period from an answer changed in place.
+  const old = docs(ST, TY), moved = docs(ST.map(x => x[0] === 'Withdrawn' ? x.slice(0, 5).concat(['Not won']) : x), TY);
+  same(E.status.changes({ statuses: old.statuses, types: old.types }, { statuses: moved.statuses, types: moved.types }).past, ['Withdrawn: Outcome was Leave out, now Not won']);
+  same(E.status.changes({ statuses: old.statuses, types: old.types }, { statuses: D.statuses, types: D.types }), { all: ['added Withdrawn (from 2026-07-01)'], past: [] });
+});
+
+test('submissions take their own statuses: by action number, by date, or the latest there is', () => {
+  const D = docs(ST, TY);
+  // One proposal won, then a supplement still waiting: neither changes the other.
+  const byNo = hist([['7', '', 'New', 'Submitted', '', '2025-01-10', ''], ['7', '', 'New', 'Awarded', '', '2025-06-01', ''], ['7', '2', 'Supplement', 'Submitted', '', '2025-03-01', ''], ['8', '', '', 'Submitted', '', '2025-01-10', ''], ['8', '', '', 'Declined', '', '2025-05-01', '']]).by;
+  const a = subs([['7', 'New', '2025-01-10'], ['7', 'Supplement', '2025-03-01', '2'], ['8', 'New', '2025-01-10'], ['9', 'New', '2025-01-10'], ['8', 'Odd type', '2025-01-10']], byNo, D.R);
+  same(a.rows[1], { status: 'Awarded', rule: 'Submitted', outcome: '', type: 'Submission › Supplement', how: 'Action number' });
+  same([a.rows[0].outcome, a.rows[0].how], ['Awarded', 'Date'], 'an award that comes after the supplement was sent still belongs to the original');
+  same(a.rows[2].outcome, 'Declined');
+  same([a.rows[3].status, a.rows[3].rule, a.rows[4].type], ['', '', '']);
+  assert.ok(a.p.problems.some(x => /not in Status History.*: 9/.test(x.message)) && a.p.problems.some(x => /type\(s\) are not on the Types tab.*Odd type/.test(x.message)));
+  const byDate = hist([['7', '', '', 'Submitted', '', '2025-01-10', ''], ['7', '', '', 'Awarded', '', '2025-06-01', ''], ['7', '', '', 'Submitted', '', '2025-09-01', ''], ['7', '', '', 'Declined', '', '2025-12-01', '']]).by;
+  same(subs([['7', 'Supplement', '2025-09-01'], ['7', 'New', '2025-01-12']], byDate, D.R).rows.map(x => [x.status, x.outcome, x.how]), [['Declined', 'Declined', 'Date'], ['Declined', 'Awarded', 'Date']]);
+  // Up to the as-of date only, and one row per record is enough.
+  same(subs([['7', 'New', '2025-01-12']], hist([['7', '', '', 'Submitted', '', '2025-01-10', ''], ['7', '', '', 'Awarded', '', '2026-07-01', '']], '2026-06-30').by, D.R).rows[0].outcome, '');
+  same(subs([['7', 'New', '2025-01-12'], ['7', 'Supplement', '2025-02-12']], hist([['7', '', '', 'Awarded', '', '2026-01-01', '']]).by, D.R).rows.map(x => [x.outcome, x.how]), [['Awarded', 'Latest status of the record'], ['Awarded', 'Date']]);
+});
+
+test('Status History: order, repeats, times of day, and one the Data Hub builds itself', () => {
+  const p = hist([['A', '', '', 'Awarded', '', '2025-08-27 15:21', ''], ['A', '', '', 'Review', '', '8/27/2025 9:05 AM', ''], ['A', '', '', 'Review', '', '8/27/2025 9:05 AM', ''], ['A', '', '', 'Submitted', '', '2025-01-01', ''], ['B', '', '', 'X', '', '', '']]).p;
+  const c = n => p.header.indexOf(n);
+  same(p.rows.map(r => [r[c('Status')], r[c('Sequence')]]), [['Submitted', 1], ['Review', 2], ['Awarded', 3]]);
+  assert.ok(p.problems.some(x => /no date/.test(x.message)));
+  // A newest-first report without times or sequence.
+  same(hist([['A', '', '', 'Awarded', '', '2025-08-27', ''], ['A', '', '', 'Review', '', '2025-08-27', ''], ['A', '', '', 'Submitted', '', '2025-01-01', '']]).p.rows.map(r => r[c('Status')]), ['Submitted', 'Review', 'Awarded']);
+  const F = E.model.fields('history');
+  const one = E.status.observe(null, [{ id: 'A', status: 'Submitted', sub: '' }, { id: 'B', status: 'Review', sub: 'Counsel', date: d('2026-06-01') }], d('2026-06-10'), F);
+  const two = E.status.observe(one, [{ id: 'A', status: 'Submitted', sub: '' }, { id: 'B', status: 'Awarded', sub: '' }], d('2026-06-20'), F);
+  same(two.rows.map(r => [r[c('Proposal ID')], r[c('Status')], U.iso(r[c('Status Date')]), r[c('Source')]]), [['A', 'Submitted', '2026-06-10', 'First status seen, dated when seen'], ['B', 'Review', '2026-06-01', 'First status seen'], ['B', 'Awarded', '2026-06-20', 'Added by the Data Hub, dated when seen']]);
+});
+
+test('workflow times: team time and holds apart, steps and whole workflows, waiting now', () => {
+  const D = docs(ST, TY, WF), s = E.settings.parse([]);
+  const h = hist([['A', '1', 'Initial', 'Review', '', '2026-01-01', ''], ['A', '1', 'Initial', 'Hold - Sponsor', '', '2026-01-05', ''], ['A', '1', 'Initial', 'Review', 'Counsel', '2026-01-15', ''], ['A', '1', 'Initial', 'Awarded', '', '2026-01-18', ''],
+    ['B', '', '', 'Review', '', '2026-01-01', ''], ['B', '', '', 'Hold - Sponsor', '', '2026-01-20', '']]).by;
+  const t = E.workflows.run(h, D.map, D.R, d('2026-01-31'), s, { B: [{ t: d('2026-01-30').getTime(), record: 'Award', type: 'Initial' }] });
+  const whole = t.finished.filter(x => x.Level === 'Whole workflow');
+  same(whole.map(x => [x['Record ID'], x.Type, x.Days, x['Team Days'], x['Hold Days'], x['Timed by']]), [['A', 'Original', 17, 7, 10, 'Action number']]);
+  same(t.finished.filter(x => x.Level === 'Step' && x['Record ID'] === 'A').map(x => [x.Team, x.Clock, x.Days]), [['Contracts', 'Running', 4], ['Contracts', 'On hold', 10], ['Counsel', 'Running', 3]]);
+  const b = t.tracking[0];
+  same([b.Area, b['Hold reason'], b['Days in Area'], b['Team Days'], b['Hold Days'], b['Over Target'], b.Type, b['Timed by'], b['Age Group']], ['Review', 'Waiting on Sponsor', 30, 19, 11, 'Yes', 'Original', 'Date', '16–30 days']);
+  const ag = E.workflows.aging(t.tracking, D.map, s);
+  same([ag.length, ag[0].area, ag[0].target, ag[0].over, ag[0].team, ag[0].holds], [1, 'Review', 10, 1, 19, { 'Waiting on Sponsor': 1 }]);
+  // Business days, less a holiday; the fast count agrees with counting one by one.
+  const biz = E.workflows.run(h, D.map, D.R, d('2026-01-31'), E.settings.parse([['Count business days', 'Yes'], ['Holiday list', '2026-01-19']]), {});
+  same(biz.tracking[0]['Days in Area'], 20);
+  for (let i = 0; i < 60; i++) {
+    const a = new Date(2026, 0, 1 + i * 3), z = new Date(2026, 0, 1 + i * 5), hol = ['2026-01-19', '2026-05-25', '2026-07-04'];
+    let n = 0; for (let x = new Date(a.getFullYear(), a.getMonth(), a.getDate() + 1); x <= z; x = new Date(x.getFullYear(), x.getMonth(), x.getDate() + 1)) if (x.getDay() % 6 && !hol.includes(U.iso(x))) n++;
+    assert.equal(U.businessDaysBetween(a, z, hol), n);
+  }
+  // A record first seen part way through is not given a time for the whole workflow.
+  const seen = E.status.observe(E.status.observe(null, [{ id: 'C', status: 'Review', sub: '' }], d('2026-01-01'), E.model.fields('history')), [{ id: 'C', status: 'Awarded', sub: '' }], d('2026-01-09'), E.model.fields('history'));
+  same(E.workflows.run(E.status.index(seen), D.map, D.R, d('2026-01-31'), s, {}).finished, []);
+});
+
+test('base numbers follow each system: InfoEd, Kuali, Cayuse, whole IDs and fixed lengths', () => {
+  const b = (id, parts, length) => U.baseId(id, { parts, length: length || 0 });
+  same([b('5000100-01', 1), b('211908-00001', 1), b('26-0001-P0001', 2), b('26-0001-A0001-2', 2), b('26-0001', 2), b('26-0001-P0001', 0), b('G00123A', 1, 6), b('9690.M', 1)],
+    ['5000100', '211908', '26-0001', '26-0001', '26-0001', '26-0001-P0001', 'G00123', '9690']);
+  const s = E.settings.parse([['Parts in a base number', 2]]);
+  same([U.baseId('26-0001-P0001'), s.joinOnBase], ['26-0001', true]);
+  same(E.summaries.awardKeys(['Proposal ID', 'Award Date'], [['26-0001-A0001', d('2025-01-01')], ['26-0002-A0001', d('2025-01-01')]], s).map(k => k.key), ['26-0001', '26-0002']);
+  E.settings.parse([]);
+  same(U.baseId('26-0001-P0001'), '26');
+});
+
+test('year-end snapshots keep the figures, and Checks compares them with the live ones', () => {
+  const S = E.snapshots, ms = E.measures.defaults();
+  const H = ['Proposal ID', 'Fiscal Year', 'College Code', 'Amount', 'Is Counted', 'Include Dollars', 'Outcome', 'Decided'];
+  const tabs = { Submissions: [H, ['1', 2026, 'AS', 10, 'Yes', 'Yes', 'Won', 'Yes'], ['2', 2026, 'EN', 20, 'Yes', 'Yes', 'Not won', 'Yes'], ['3', 2026, 'EN', 40, 'No', 'No', 'Undecided', 'No'], ['4', 2025, 'AS', 80, 'Yes', 'Yes', 'Won', 'Yes']],
+    Expenditures: [['Fiscal Year', 'College Code', 'Amount', 'Is Cost Share', 'Cost Group'], [2026, 'AS', 5, 'Yes', 'Direct'], [2026, 'AS', 7, 'No', 'Direct']], 'Cost Share': [['Fiscal Year', 'College Code', 'Amount'], [2026, 'AS', 3]] };
+  same(['sub_count', 'sub_amount', 'sub_success', 'exp_costshare', 'exp_total'].map(id => S.value(id, ms, tabs, 2026, '')), [2, 30, 0.5, 8, 7]);
+  same(S.value('sub_success', ms, tabs, 2026, 'AS'), 1);
+  const early = S.take(2026, ms, tabs, [{ code: 'AS', name: 'Arts' }], new Date(2026, 8, 1, 9), 'me');
+  tabs.Submissions[1][3] = 11;
+  const rows = [S.HEADERS].concat(early, S.take(2026, ms, tabs, [], new Date(2026, 8, 2, 9), 'me')), snaps = S.latest(rows);
+  same(snaps['2026'].sub_amount, 31);
+  const cfg = E.dictionary.parse(E.dictionary.templateRows({})), T = {};
+  E.model.DATASETS.forEach(ds => { T[ds.tab] = E.dictionary.headers(cfg, ds.id); });
+  const chk = E.checks.auto(E.formulas.layout(T), {}, cfg, E.settings.parse([]), snaps, ms, '').filter(c => c.id === 'SNAP-FY2026-sub_amount')[0];
+  assert.match(chk.formula, /^=ROUND\(SUMIFS\(Submissions!.*"="&2026.*-\(31\),2\)$/);
+  assert.ok(!/\$C\$/.test(chk.formula.replace(/!\$C:\$C/g, '')), 'no dashboard filter cells');
 });
 
 test('measures and SLA status', () => {
@@ -273,7 +365,8 @@ test('checks produce PASS/REVIEW/FAIL formulas', () => {
   ['AUTO-Awards-rows', 'AUTO-Awards-formulas', 'AUTO-Expenditures-award', 'AUTO-Monthly-Expenditures', 'AUTO-Status-unmapped', 'AUTO-AwardSummary-budget']
     .forEach(id => assert.ok(ids.includes(id), id));
   const rows = E.checks.rows(chks);
-  assert.match(rows[1][4], /IF\(C2>0,"PASS","FAIL"\)/);
+  const aw = rows.find(x => x[0] === 'AUTO-Awards-rows');
+  assert.match(aw[4], /IF\(C\d+>0,"PASS","FAIL"\)/);
 });
 
 test('downloads: rows behind a chart, with Data Hub row numbers', () => {
@@ -389,4 +482,99 @@ test('datasets added on the Data Dictionary: fields, settings, measures and char
     E.pages.useContext(null);
   }
   assert.ok(!E.model.dataset('Advance Accounts'), 'unregistered again');
+});
+
+
+test('credits, zeros and dates in accounting formats and file names', () => {
+  same(['$(4,220.00)', ' $(48,000.00)', '($5.00)', '-$5.00', '$-5', '$-   ', ' $ - ', '$2,000.00 '].map(U.num), [-4220, -48000, -5, -5, -5, 0, 0, 2000]);
+  same(['-', '', 'n/a'].map(U.num), [null, null, null]);
+  same(['Awards_06-30-2026.csv', 'Awards 2026-06-30.csv', 'Awards.csv', 'FY26 list 3.csv'].map(n => { const x = U.nameDate(n); return x && U.iso(x); }), ['2026-06-30', '2026-06-30', null, null]);
+});
+
+test('files: the date in the name decides, and overlapping names go to the closest dataset', () => {
+  const s = E.settings.parse([]);
+  const f = (name, day) => ({ name, updated: new Date(2026, 6, day) });
+  const files = [f('Awards_06-30-2026.csv', 20), f('Awards_07-31-2026.csv', 5), f('Master ID List.csv', 1), f('Statuses', 9), f('Status History_07-31-2026.csv', 2), f('Cost Share Expenditures_07-31-2026.csv', 9), f('Expenditures_07-31-2026.csv', 2),
+    f('Award ID List.csv', 30), f('Project Status.csv', 3)];
+  const pick = id => { const b = E.files.newest(E.files.matching(id, files, s)); return b && b.name; };
+  same([pick('awards'), pick('idlist'), pick('statuses'), pick('types'), pick('history'), pick('projects'), pick('costshare'), pick('expenditures')],
+    ['Awards_07-31-2026.csv', 'Award ID List.csv', 'Statuses', 'Statuses', 'Status History_07-31-2026.csv', 'Project Status.csv', 'Cost Share Expenditures_07-31-2026.csv', 'Expenditures_07-31-2026.csv']);
+});
+
+test('fiscal window: Auto follows the as-of date; award history is kept, old submissions are not', () => {
+  const s = E.settings.parse([['As-of date', '2026-06-30']]);
+  same([s.firstFiscalYear, U.iso(s.asOf)], [2021, '2026-06-30']);
+  same(E.settings.parse([['As-of date', new Date(2026, 6, 1)]]).firstFiscalYear, 2022);
+  same(E.settings.parse([['First fiscal year to load', 2019]]).firstFiscalYear, 2019);
+  const cfg = E.dictionary.parse(E.dictionary.templateRows({}));
+  const a = E.load.prepare('awards', ['Proposal ID', 'Sponsor', 'Department', 'Award Increment Award Date', 'Award Increment Total Sponsor Costs'], [['1', 'NSF', '110', '7/1/2015', '$(5.00)']], cfg, s);
+  same([a.problems.length, a.rows.length, a.rows[0][a.header.indexOf('Amount')]], [0, 1, -5]);
+  const b = E.load.prepare('submissions', ['Proposal ID', 'Sponsor', 'Department', 'Submission Processed Date', ' Requested Increment Amount '], [['1', 'NSF', '110', '7/1/2015', '$5.00'], ['2', '#N/A', '110', '7/1/2025', '$5.00']], cfg, s);
+  same([b.rows.length, b.stats.errors], [1, 1]);
+});
+
+test('an indented hierarchy becomes the Org Map', () => {
+  const rows = [['Hierarchy Name:', '', 'X', '', '', '', new Date()], ['', '', '', '', '', '', ''], ['ALL', '', '', '', '', '', 'All Departments'], ['', 'PRES', '', '', '', '', 'President'],
+    ['', '', 'PROV', '', '', '', 'Provost'], ['', '', '', 'COAS', '', '', 'Arts and Sciences'], ['', '', '', '', 110, '', 'Biology'], ['', '', '', '', 'GRP', '', 'A group'],
+    ['', '', '', '', '', '120', 'Chemistry'], ['', '', '', 90000, '', '', 'Reports to the Provost']].concat(Array.from({ length: 40 }, () => ['', '', '', '', '', '', '']));
+  same(E.hierarchy.toOrgMap(rows, 4), [['Department Code', 'Department Name', 'College Code', 'College Name'], ['110', 'Biology', 'COAS', 'Arts and Sciences'],
+    ['120', 'Chemistry', 'COAS', 'Arts and Sciences'], ['90000', 'Reports to the Provost', 'PROV', 'Provost']]);
+  same(E.hierarchy.toOrgMap([['Department Code', 'Department Name', 'College Code', 'College Name'], ['1', 'A', 'B', 'C'], ['2', 'A', 'B', 'C'], ['3', 'A', 'B', 'C'], ['4', 'A', 'B', 'C']], 4), null);
+});
+
+test('Projects worked out from Expenditures: ID List first, then matching numbers, then not linked', () => {
+  const cfg = E.dictionary.parse(E.dictionary.templateRows({}));
+  const s = E.settings.parse([['Award numbers can equal proposal IDs', 'Yes']]);
+  const P = (id, h, rows) => E.load.prepare(id, h, rows, cfg, s);
+  const aw = P('awards', ['Proposal ID', 'Sponsor', 'Department', 'Award Date', 'Amount', 'Status', 'PI'], [['7001', 'NSF', '1', '7/1/2025', 10, 'Awarded', 'Ada'], ['7001.M', 'Penn', '1', '7/1/2025', 20, 'Closed', 'Bo'],
+    ['5000900', 'NIH', '1', '7/1/2025', 30, 'Closed', 'Cy'], ['5000300', 'DOE', '1', '7/1/2025', 40, 'Awarded', 'Di']]);
+  const ids = E.link.index(['Proposal ID', 'Award ID'], [['7001', '6000100'], ['7001.M', '6000200'], ['5000300', '6000400'], ['1', '555']]);
+  const ex = P('expenditures', ['Project Number', 'Award Number', 'Cost Category', 'Period', 'Amount'], [['A', '6000100', 'x', 'Jul-25', 1], ['B', '6000200', 'x', 'Jul-25', 1], ['C', '5000900', 'x', 'Jul-25', 1],
+    ['D', '6000400', 'x', 'Jul-25', 1], ['E', '777', 'x', 'Jul-25', 1], ['F', '555', 'x', 'Jul-25', 1], ['A', '6000100', 'x', 'Aug-25', 1]]);
+  const p = E.link.projects(ex, aw, ids, cfg, s), c = n => p.header.indexOf(n);
+  same(p.rows.map(r => [r[c('Project Number')], r[c('Proposal ID')], r[c('Project Status')], r[c('PI')]]), [['A', '7001', 'Awarded', 'Ada'], ['B', '7001.M', 'Closed', 'Bo'], ['C', '5000900', 'Closed', 'Cy'],
+    ['D', '5000300', 'Awarded', 'Di'], ['E', '', 'Not linked', ''], ['F', '', 'Not linked', '']]);
+  same(p.stats.unlinked, 2);
+  const off = E.link.projects(ex, aw, ids, cfg, E.settings.parse([]));
+  same(off.rows.find(r => r[c('Project Number')] === 'C')[c('Proposal ID')], '');
+  const keys = E.summaries.awardKeys(aw.header, aw.rows, Object.assign({}, s, { ownIds: ids.own }));
+  same(keys.map(k => k.key), ['5000300', '5000900', '7001', '7001.M']);
+});
+
+test('an award is described by its own rows, not by a sub-record', () => {
+  same(E.summaries.awardKeys(['Proposal ID', 'Award Date'], [['500', d('2024-01-01')], ['500-01', d('2026-01-01')], ['600-01', d('2026-01-01')]], E.settings.parse([])).map(k => [k.key, k.row]), [['500', 2], ['600', 4]]);
+});
+
+test('with no Status History, statuses come from Awards and Submissions, and a finished workflow is given its type', () => {
+  const A = { header: ['Proposal ID', 'Status', 'Status Date', 'Award Date', 'Award Type'], rows: [['1', 'Hold - Sponsor', d('2026-06-01'), d('2025-01-01'), 'Initial'], ['1', 'Hold - Sponsor', d('2026-06-01'), d('2026-07-07'), 'Initial']] };
+  const S = { header: ['Proposal ID', 'Status', 'Submission Date', 'Submission Type'], rows: [['1', 'Older', d('2024-01-01'), 'New'], ['2', 'Review', d('2026-01-01'), 'Supplement*']] };
+  const rep = E.link.statusReport(A, S), F = E.model.fields('history'), D = docs(ST, TY, WF), s = E.settings.parse([]);
+  same(rep.map(r => [r.id, r.status, r.date ? U.iso(r.date) : '']), [['1', 'Hold - Sponsor', '2026-06-01'], ['2', 'Review', '']]);
+  let h = E.status.observe(null, rep, d('2026-06-30'), F);
+  h = E.status.observe(h, [{ id: '2', status: 'Hold - Sponsor', sub: '' }], d('2026-07-03'), F);
+  h = E.status.observe(h, [{ id: '2', status: 'Hold - Sponsor', sub: '' }], d('2026-07-04'), F);
+  const t = E.workflows.run(E.status.index(h), D.map, D.R, d('2026-07-06'), s, E.workflows.datedTypes(A, S));
+  same(t.tracking.map(x => [x['Record ID'], x.Status, x['Days in Status'], x.Type]), [['1', 'Hold - Sponsor', 35, 'Original'], ['2', 'Hold - Sponsor', 3, '']]);
+  same(t.finished, [], 'a step whose start was not seen gets no time');
+});
+
+test('Data Quality lists submissions left out, missing rules and mismatched program types', () => {
+  const H = ['Proposal ID', 'Status', 'Submission Type', 'Fiscal Year', 'Amount', 'Program Type', 'Type Rule', 'Is Counted'];
+  const q = E.checks.dataQuality({ Types: { header: ['Rule', 'Category'], rows: [['N', 'Original'], ['X', 'No-cost extension'], ['S', 'Supplement']] },
+    Submissions: { header: H, rows: [['1', 'Ready to Submit', 'New', 2026, 5, 'A', 'N', 'No'], ['2', 'In route', 'No-Cost Extension*', 2026, 0, 'A', 'X', 'No'], ['3', 'Awarded', 'New', 2026, 5, 'A', 'N', 'Yes'], ['3-01', '', 'Mystery', 2026, 5, 'B', '', 'Not defined']] } }, [], E.settings.parse([]));
+  same(q.find(x => /because of their status/.test(x.title)).rows, [['1', 'Ready to Submit', 2026, 5]]);
+  same(q.find(x => /^Types not/.test(x.title)).rows, [['Submissions', 'Type', 'Mystery', 1]]);
+  same(q.find(x => /not in Status History/.test(x.title)).rows, [['Submissions', '3-01']]);
+  same(q.find(x => /program type/.test(x.title)).rows, [['3-01', 'B', '3', 'A']]);
+});
+
+test('cost share in its own file: separate rows, its projects marked, and never in sponsored spending', () => {
+  const cfg = E.dictionary.parse(E.dictionary.templateRows({})), s = E.settings.parse([['Award numbers can equal proposal IDs', 'Yes']]);
+  const P = (id, h, rows) => E.load.prepare(id, h, rows, cfg, s), H = ['Award Number', 'Project Number', 'Expenditure Org Code', 'Fund Code', 'Expenditure Category', 'Accounting Period', 'Amount'];
+  const ex = P('expenditures', H, [['5000900', 'P1', '1', '1', 'Salary', 'Jul-25', '$5.00'], ['5000900', 'P2', '1', '1', 'Salary', 'Jul-25', '$5.00']]);
+  const cs = P('costshare', H, [['5000900', 'P2', '1', '1', 'Salary', 'Jul-25', '$1.00'], ['5000900', 'P3', '1', '1', 'Salary', 'Jul-25', '$(2.00)']]);
+  same([cs.problems.length, cs.rows[1][cs.header.indexOf('Amount')], cs.header.includes('Is Cost Share')], [0, -2, false]);
+  const aw = P('awards', ['Proposal ID', 'Sponsor', 'Department', 'Award Date', 'Amount', 'Status'], [['5000900', 'NIH', '1', '7/1/2025', 30, 'Done']]);
+  const p = E.link.projects(E.link.spending(ex, cs), aw, E.link.index([], []), cfg, s, docs(ST, TY).R), c = n => p.header.indexOf(n);
+  same(p.rows.map(r => [r[c('Project Number')], r[c('Cost Share')], r[c('Project Status')]]), [['P1', '', 'Closed'], ['P2', '', 'Closed'], ['P3', 'Yes', 'Closed']]);
 });

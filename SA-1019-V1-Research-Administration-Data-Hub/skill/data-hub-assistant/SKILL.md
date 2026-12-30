@@ -30,7 +30,7 @@ Get the copy before anything else:
 1. **Look at what the copy covers:**
    `python scripts/list_measures.py COPY`
    This gives the institution's name and contact, the latest fiscal year and month, the measures, the columns, the notes, any checks that are not OK, and the hidden fields. Use the institution's name; never assume a particular institution.
-2. **Pick the measure** whose definition matches the question. Common ones: `sub_count` / `sub_amount` (proposals submitted, count / dollars), `awd_count` (award increments, no-cost extensions left out), `awd_amount`, `exp_total` (direct + indirect, cost share left out), `exp_direct`, `exp_indirect`, `exp_rate` (effective indirect cost rate), `exp_costshare`, `sub_success`, `sub_days`, `awd_median`.
+2. **Pick the measure** whose definition matches the question. Common ones: `sub_count` / `sub_amount` (proposals submitted, count / dollars), `awd_count` (award increments, for the award types that count), `awd_amount`, `exp_total` (direct + indirect, cost share left out), `exp_direct`, `exp_indirect`, `exp_rate` (effective indirect cost rate), `exp_costshare`, `sub_success` (won ÷ decided), `sub_undecided` (awaiting a decision), `pre_count` (pre-proposals, counted apart), `sub_days`, `awd_median`.
    - Use the IDs this copy lists. The institution may have added or changed measures.
    - A measure marked "No" under "In this copy" (for example active awards or unspent balances) is not in the copy. Say so, and point to the dashboard link from About.
 3. **Find exact spellings** for filters and breakdowns:
@@ -70,7 +70,7 @@ Get the copy before anything else:
 ## Rules
 
 - **Every number comes from `answer.py`.** Don't add, average or estimate numbers yourself, not even ones from an earlier answer. Run the script again with the right options.
-- **Use the copy's own definitions.** Award counts are increments and leave out no-cost extensions. Expenditure measures leave out cost share. College is the lead department's college today. Explain these when they matter.
+- **Use the copy's own definitions.** Award counts are increments. GUIDE › Notes says what counts; a row marked `Not defined` under Is Counted is missing from the institution's Statuses document and is not counted. The success rate leaves out undecided and withdrawn proposals, so give `sub_undecided` with it for recent years. Expenditure measures leave out cost share. College is the lead department's college today. Explain these when they matter.
 - **Hidden fields stay hidden.** If GUIDE says a field is hidden (left blank), say the Data Hub doesn't share it with the assistant. Don't try to infer it.
 - **Individuals:** answer about PIs only with the measures in the copy, such as totals and counts. Don't speculate about a person's performance.
 - **Stale copy:** if `copy_made` is more than two days old, say when the copy was made and that newer data may exist.

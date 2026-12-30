@@ -8,13 +8,13 @@
 
 const TAB = {
   START: 'Start Here', SETTINGS: 'Settings', DICTIONARY: 'Data Dictionary', MEASURES: 'Measures', CHARTS: 'Charts', CHECKS: 'Checks',
-  AWARD_SUMMARY: 'Award Summary', MONTHLY: 'Monthly Summary', QUALITY: 'Data Quality', LOG: 'Log', TRACKING: 'Status Tracking', FINISHED: 'Finished Times'
+  AWARD_SUMMARY: 'Award Summary', MONTHLY: 'Monthly Summary', QUALITY: 'Data Quality', ADDITIONS: 'Org Map Additions', LOG: 'Log', TRACKING: 'Status Tracking', FINISHED: 'Finished Times', SNAPSHOTS: 'Year-End Snapshots'
 };
 const IO = {
   WRITE_CHUNK: 20000,      // rows per setValues call
   FORMULA_CHUNK: 5000,     // rows per setFormulas call
   DROP_TOLERANCE: 0.5,     // refuse a load with less than half the rows now loaded (a cut-off export)
-  SECTION_FIELDS: 'Fields', SECTION_WORKFLOWS: 'Workflows'
+  SECTION_FIELDS: 'Fields'
 };
 
 /* ------------------------------------------------------------------ */
@@ -54,7 +54,7 @@ function values_(name) {
 
 /**
  * The Data Dictionary tab holds sections, each starting with a title row in column A
- * ("Fields", "Workflows"), then a header row, then rows until a blank row.
+ * ("Fields", "Notes"), then a header row, then rows until a blank row.
  */
 function section_(rows, title) {
   const i = rows.findIndex(r => String(r[0]).trim().toLowerCase() === title.toLowerCase() && r.slice(1).every(v => v === ''));
@@ -75,13 +75,42 @@ function readConfig_() {
   // Datasets added on the Data Dictionary join the model before it is read.
   Engine.custom.register(fields.length ? Engine.custom.fromDictionary(fields) : [], settings);
   const config = Engine.dictionary.parse(fields.length ? fields : Engine.dictionary.templateRows({}));
-  const wf = section_(dictRows, IO.SECTION_WORKFLOWS) || [Engine.workflows.HEADERS];
   const mRows = values_(TAB.MEASURES);
   // Built-in measures fill any gaps, so a Measures tab made by an older version still works; rows on the tab win.
   const measures = Object.assign({}, Engine.measures.defaults(), Engine.custom.measures(), mRows.length > 1 ? Engine.measures.parse(mRows) : {});
   Engine.pages.useContext({ chartRows: values_(TAB.CHARTS), measures });
-  return { settings, config, workflows: Engine.workflows.parse(wf), measures };
+  settings.ownIds = idIndex_().own;
+  let wf = null;
+  return { settings, config, measures,
+    /** The Workflows tab, read only when something needs it (the dashboard reads the configuration on every request). */
+    get workflows() { return wf || (wf = Engine.workflows.parse(values_('Workflows').length ? values_('Workflows') : [Engine.workflows.HEADERS], rulesNow_())); } };
 }
+
+/** The ID List tab as an index (award number → proposal; proposal IDs that keep their "-" or "."). */
+function idIndex_() {
+  const v = values_('ID List');
+  return Engine.link.index((v[0] || []).map(String), v.slice(1));
+}
+
+/** A tab as { header, rows } without blank rows. */
+function tabRows_(name) {
+  const v = values_(name), rows = v.slice(1).filter(r => r.some(x => x !== ''));
+  // The Sheet and the script can be set to different time zones; a date is then read as the Sheet shows it.
+  const tz = hub_().getSpreadsheetTimeZone(), here = Session.getScriptTimeZone();
+  if (tz !== here) {
+    const seen = {};
+    rows.forEach(r => r.forEach((x, i) => {
+      if (!(x instanceof Date)) return;
+      const k = x.getTime();
+      if (!seen[k]) { const p = Utilities.formatDate(x, tz, 'yyyy,M,d,H,m,s').split(',').map(Number); seen[k] = new Date(p[0], p[1] - 1, p[2], p[3], p[4], p[5]); }
+      r[i] = seen[k];
+    }));
+  }
+  return { header: (v[0] || []).map(String), rows };
+}
+
+/** The Statuses and Types tabs as rules. */
+function rulesNow_() { return Engine.status.rules(tabRows_('Statuses'), tabRows_('Types')); }
 
 /* ------------------------------------------------------------------ */
 /* Writing                                                             */
@@ -94,6 +123,9 @@ function readConfig_() {
 function serial_(d) {
   return Math.round((Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) - Date.UTC(1899, 11, 30)) / 86400000);
 }
+
+/** A date with its time of day as a serial number. */
+function serialTime_(d) { return serial_(d) + (d.getHours() * 3600 + d.getMinutes() * 60 + d.getSeconds()) / 86400; }
 
 function cell_(v, isText) {
   if (v instanceof Date) return serial_(v);
@@ -253,31 +285,33 @@ function folderId_(v) {
   return m ? m[1] : s;
 }
 
-/** The newest file in the dataset's folder whose name contains the dataset's file text. */
+/** The dataset's newest export: by the date in the file name, or by when the file last changed (see Engine.files). */
 function findExport_(datasetId, settings) {
   const folder = settings['folder_' + datasetId] || settings.dataFolder;
-  const text = Engine.util.nameKey(settings['file_' + datasetId]);
-  if (!folder || !text) return null;
+  if (!folder || !Engine.util.nameKey(settings['file_' + datasetId])) return null;
   const it = DriveApp.getFolderById(folderId_(folder)).getFiles();
-  let best = null;
-  while (it.hasNext()) {
-    const f = it.next();
-    if (f.isTrashed() || Engine.util.nameKey(f.getName()).indexOf(text) < 0) continue;
-    if (!best || f.getLastUpdated() > best.getLastUpdated()) best = f;
-  }
-  return best;
+  const files = [];
+  while (it.hasNext()) { const f = it.next(); if (!f.isTrashed()) files.push({ name: f.getName(), updated: f.getLastUpdated(), file: f }); }
+  const best = Engine.files.newest(Engine.files.matching(datasetId, files, settings));
+  return best ? best.file : null;
 }
 
+/** The tab of a multi-tab file a dataset is read from ('' = the first). */
+function tabFor_(datasetId, settings) { return settings['tab_' + datasetId] || ''; }
+
 /** Header row and data rows of a CSV, Excel or Google Sheets file. */
-function readExport_(file) {
+function readExport_(file, tabName, mustHaveTab) {
   const type = file.getMimeType();
-  if (type === MimeType.GOOGLE_SHEETS) {
-    return SpreadsheetApp.openById(file.getId()).getSheets()[0].getDataRange().getValues();
-  }
+  const read = ss => {
+    const sh = tabName && ss.getSheetByName(tabName);
+    if (!sh && mustHaveTab) throw new Error(file.getName() + ' has no tab named "' + tabName + '".');
+    return (sh || ss.getSheets()[0]).getDataRange().getValues();
+  };
+  if (type === MimeType.GOOGLE_SHEETS) return read(SpreadsheetApp.openById(file.getId()));
   if (type === MimeType.MICROSOFT_EXCEL || type === MimeType.MICROSOFT_EXCEL_LEGACY || /\.xlsx?$/i.test(file.getName())) {
     // Convert a copy to a Google Sheet (needs the Drive advanced service), read it, then delete the copy.
     const copy = Drive.Files.copy({ title: 'tmp ' + file.getName(), mimeType: MimeType.GOOGLE_SHEETS }, file.getId());
-    try { return SpreadsheetApp.openById(copy.id).getSheets()[0].getDataRange().getValues(); }
+    try { return read(SpreadsheetApp.openById(copy.id)); }
     finally { DriveApp.getFileById(copy.id).setTrashed(true); }
   }
   if (type === MimeType.ZIP || type === 'application/x-zip-compressed' || /\.zip$/i.test(file.getName())) {
@@ -287,6 +321,7 @@ function readExport_(file) {
     if (!csv) throw new Error(file.getName() + ' is an empty zip file.');
     return Utilities.parseCsv(csv.getDataAsString('UTF-8').replace(/^\ufeff/, ''));
   }
+  if (mustHaveTab && tabName !== 'Statuses') throw new Error(file.getName() + ' must be a spreadsheet with the tabs Statuses, Types and Workflows, such as a Google Sheet made from Statuses template.xlsx. A CSV holds only one tab.');
   let text = file.getBlob().getDataAsString('UTF-8').replace(/^\ufeff/, '');
   return Utilities.parseCsv(text);
 }
@@ -303,7 +338,24 @@ function readExport_(file) {
  */
 const JOB = { KEY: 'JOB', BUDGET_MS: 270000, HANDLER: 'continueJob', WATCHDOG_MS: 7 * 60 * 1000, HEAVY_START_MS: 60000 };
 /** Steps that can take minutes on a large workbook: each starts in a fresh run so it has the whole time limit. */
-const HEAVY_STEPS = ['derived', 'status', 'verify', 'aicopy'];
+const HEAVY_STEPS = ['derived', 'status', 'quality', 'verify', 'aicopy'];
+/** The three tabs of the Statuses document, always loaded together. */
+const STATUS_DOC = ['statuses', 'types', 'wfsteps'];
+
+/**
+ * The datasets a load needs besides the ones asked for. Awards and Submissions carry the rules and statuses that apply to
+ * them, so they follow the Statuses document and Status History; a history the Data Hub builds itself follows them.
+ */
+function withDependents_(ids, opts) {
+  const has = x => x.some(id => ids.indexOf(id) >= 0), out = ids.slice(), auto = {};
+  const add = id => { if (out.indexOf(id) < 0) { out.push(id); auto[id] = true; } };
+  const touches = has(STATUS_DOC.concat(['history', 'awards', 'submissions']));
+  if (touches && (has(STATUS_DOC) || opts.replacingSample || tabRows_('Statuses').rows.length === 0)) STATUS_DOC.forEach(add);
+  if (touches) ['history', 'awards', 'submissions'].forEach(add);
+  const order = loadOrder_();
+  const at = id => { const i = order.indexOf(id); return i < 0 ? order.length : i; };
+  return { ids: out.sort((a, b) => at(a) - at(b)), auto };
+}
 
 /** Start loading the given datasets (ids) from their export files. Returns the job's first progress report. */
 function startLoad_(datasetIds, opts) {
@@ -317,20 +369,46 @@ function startLoad_(datasetIds, opts) {
     const files = {};
     const replacingSample = cfg.settings.sampleData && !opts.sample && !opts.refreshOnly;
     if (replacingSample) steps.push({ kind: 'clearSample' });
+    // With no Projects export, Projects is worked out from Expenditures, Awards and the ID List, and follows any of them.
+    const sourceOf = id => (opts.sources && opts.sources[id] ? opts.sources[id] : (f => f && { id: f.getId(), name: f.getName() })(findExport_(id, cfg.settings)));
+    const deriving = !(opts.sources && opts.sources.projects) && !findExport_('projects', cfg.settings);
+    const need = withDependents_(datasetIds, { replacingSample });
+    datasetIds = need.ids;
+    if (deriving && datasetIds.some(id => ['awards', 'expenditures', 'costshare', 'idlist'].indexOf(id) >= 0) && datasetIds.indexOf('projects') < 0) {
+      const at = datasetIds.findIndex(id => ['orgmap', 'funds', 'idlist', 'history'].concat(STATUS_DOC).indexOf(id) < 0);
+      datasetIds.splice(at < 0 ? datasetIds.length : at, 0, 'projects');
+    }
     datasetIds.forEach(id => {
       const ds = Engine.model.dataset(id);
       if (opts.sources && opts.sources[id]) files[id] = opts.sources[id];   // { url, name } (sample data from GitHub)
+      else if (id === 'projects' && deriving) {
+        const from = { expenditures: sourceOf('expenditures'), awards: sourceOf('awards') };
+        if (!from.expenditures || !from.awards) return; // not enough to work Projects out from yet
+        files[id] = { derived: from, costshare: sourceOf('costshare') || null, ids: sourceOf('idlist') || null, name: 'Expenditures, Awards and the ID List' };
+      }
       else {
         const f = findExport_(id, cfg.settings);
-        if (!f) { if (ds.optional) return; throw new Error('No ' + ds.tab + ' file found. Check "Exports folder" and "' + ds.tab + ' file name contains" on Settings.'); }
-        files[id] = { id: f.getId(), name: f.getName() };
+        if (!f && id === 'history') {
+          // No Status History export: keep one from the statuses in Awards and Submissions, added to at each load.
+          const seen = { awards: sourceOf('awards'), submissions: sourceOf('submissions') };
+          if (!seen.awards && !seen.submissions) return;
+          files[id] = { observe: seen, name: 'the statuses in Awards and Submissions' };
+        } else if (!f && STATUS_DOC.indexOf(id) >= 0) {
+          if (!cfg.settings.sampleData && tabRows_('Statuses').rows.length) return; // keep using the version loaded before
+          throw new Error('No Statuses document found. The Data Hub needs it to know what counts: copy "Statuses template.xlsx" into the exports folder, fill it in with your own statuses and types, and check "Statuses file name contains" on Settings.');
+        } else if (!f) { if (ds.optional || need.auto[id]) return; throw new Error('No ' + ds.tab + ' file found. Check "Exports folder" and "' + ds.tab + ' file name contains" on Settings.'); }
+        else {
+          files[id] = { id: f.getId(), name: f.getName() };
+          if (id === 'history' && cfg.settings.historyCurrentOnly) files[id].current = true;
+        }
       }
       steps.push({ kind: 'check', ds: id }, { kind: 'backup', ds: id }, { kind: 'values', ds: id, at: 0 });
       cfg.config.datasets[id].fields.forEach((fd, j) => { if (fd.calc) steps.push({ kind: 'formulas', ds: id, col: j + 1, at: 0 }); });
       steps.push({ kind: 'verify', ds: id });
     });
+    steps.push({ kind: 'status' }); // before the dashboard tabs, which list the types and teams it finds
     derivedSteps_(cfg).forEach(st => steps.push(st));
-    steps.push({ kind: 'status' });
+    steps.push({ kind: 'quality' });
     // No AI copy for made-up sample data (the template): it starts with the first load of real exports.
     if (!opts.sample && !(cfg.settings.sampleData && !replacingSample) && !/^n/i.test(String(cfg.settings.aiCopy || 'Yes'))) steps.push({ kind: 'aicopy' });
     steps.push({ kind: 'finish' });
@@ -401,17 +479,127 @@ function progress_(job) {
 /** The prepared rows of a dataset for this run (re-read from the export file each run; fast compared with writing). */
 function preparedFor_(job, id, ctx) {
   if (ctx.cache[id]) return ctx.cache[id];
-  let data;
-  if (job.files[id].url) {
-    const res = UrlFetchApp.fetch(job.files[id].url, { muteHttpExceptions: true });
-    if (res.getResponseCode() !== 200) throw new Error('Could not download ' + job.files[id].name + ' (' + res.getResponseCode() + ').');
-    data = Utilities.parseCsv(res.getContentText('UTF-8').replace(/^\ufeff/, ''));
-  } else {
-    data = readExport_(DriveApp.getFileById(job.files[id].id));
+  const src = job.files[id], settings = ctx.cfg.settings;
+  let p;
+  if (STATUS_DOC.indexOf(id) >= 0) p = statusDoc_(job, ctx).docs[id];
+  else if (id === 'history') p = historyFor_(job, ctx);
+  else if (src.derived) {
+    const spend = Engine.link.spending(exportRows_('expenditures', src.derived.expenditures, ctx), src.costshare ? exportRows_('costshare', src.costshare, ctx) : null);
+    p = Engine.link.projects(spend, withStatuses_('awards', src.derived.awards, job, ctx), idsFor_(job, src.ids, ctx), ctx.cfg.config, settings, rulesFor_(job, ctx));
+  } else if (id === 'awards' || id === 'submissions') p = withStatuses_(id, src, job, ctx);
+  else {
+    p = exportRows_(id, src, ctx);
+    if (id === 'orgmap') p = Engine.link.addDepartments(p, values_(TAB.ADDITIONS));
+    if (id === 'projects' && (job.files.idlist || settings.sameIds)) {
+      const aw = job.files.awards || (f => f && { id: f.getId(), name: f.getName() })(findExport_('awards', settings));
+      if (aw) p = Engine.link.fillProjects(p, exportRows_('awards', aw, ctx), idsFor_(job, job.files.idlist, ctx), settings);
+    }
   }
-  const p = Engine.load.prepare(id, data[0] || [], data.slice(1), ctx.cfg.config, ctx.cfg.settings);
   ctx.cache[id] = p;
   return p;
+}
+
+/** One export file read and prepared, as exported (read once a run). */
+function exportRows_(id, src, ctx) {
+  const key = 'src:' + id;
+  if (ctx.cache[key]) return ctx.cache[key];
+  let data;
+  if (src.url) {
+    const res = UrlFetchApp.fetch(src.url, { muteHttpExceptions: true });
+    if (res.getResponseCode() !== 200) throw new Error('Could not download ' + src.name + ' (' + res.getResponseCode() + ').');
+    data = Utilities.parseCsv(res.getContentText('UTF-8').replace(/^\ufeff/, ''));
+  } else {
+    data = readExport_(DriveApp.getFileById(src.id), tabFor_(id, ctx.cfg.settings), STATUS_DOC.indexOf(id) >= 0 && !/ \(sample\)$/.test(src.name));
+  }
+  return (ctx.cache[key] = Engine.load.prepare(id, data[0] || [], data.slice(1), ctx.cfg.config, ctx.cfg.settings));
+}
+
+/** The Statuses document being loaded: its three tabs, checked and completed. Returns { docs, problems }. */
+function statusDoc_(job, ctx) {
+  if (ctx.cache.statusDoc) return ctx.cache.statusDoc;
+  const docs = {}, problems = [];
+  STATUS_DOC.forEach(id => { docs[id] = exportRows_(id, job.files[id], ctx); docs[id].problems.filter(x => x.level === 'FAIL').forEach(x => problems.push({ level: 'FAIL', message: Engine.model.dataset(id).tab + ' tab: ' + x.message })); });
+  if (!problems.length) Engine.status.complete(docs).forEach(x => problems.push(x));
+  return (ctx.cache.statusDoc = { docs, problems });
+}
+
+/** The rules in force for this load: the document being loaded, or the tabs. */
+function rulesFor_(job, ctx) {
+  if (ctx.cache.rules) return ctx.cache.rules;
+  const d = job.files.statuses ? statusDoc_(job, ctx).docs : null;
+  return (ctx.cache.rules = d ? Engine.status.rules(d.statuses, d.types) : rulesNow_());
+}
+
+/** Status History for this load: the export, or the one the Data Hub keeps from the statuses it sees. */
+function historyFor_(job, ctx) {
+  if (ctx.cache.history) return ctx.cache.history;
+  const src = job.files.history, cfg = ctx.cfg, day = cfg.settings.asOf || new Date();
+  const kept = () => (job.replacingSample || job.sample ? null : tabRows_('Status History'));
+  const today = new Date(day.getFullYear(), day.getMonth(), day.getDate()), fields = cfg.config.datasets.history.fields;
+  let p;
+  if (!src) p = Object.assign({ problems: [], stats: {} }, tabRows_('Status History'));
+  else if (src.observe) {
+    const one = id => (src.observe[id] ? exportRows_(id, src.observe[id], ctx) : null);
+    p = Engine.status.observe(kept(), Engine.link.statusReport(one('awards'), one('submissions')), today, fields);
+  } else {
+    p = exportRows_('history', src, ctx);
+    if (src.current && !p.problems.some(x => x.level === 'FAIL')) {
+      const c = n => p.header.indexOf(n);
+      p = Engine.status.observe(kept(), p.rows.map(r => ({ id: r[c('Proposal ID')], status: r[c('Status')], sub: r[c('Sub-status')], date: r[c('Status Date')] || '' })), today, fields);
+    } else p = Engine.status.tidyHistory(p);
+  }
+  return (ctx.cache.history = p);
+}
+
+/** Awards or Submissions with each row's status and rules filled in from Status History and the Statuses document. */
+function withStatuses_(id, src, job, ctx) {
+  if (ctx.cache[id]) return ctx.cache[id];
+  const h = historyFor_(job, ctx); // first: a history built from the exports' own status columns needs them as exported
+  const p = exportRows_(id, src, ctx), hist = ctx.cache.hist || (ctx.cache.hist = Engine.status.index(h, ctx.cfg.settings.asOf)), R = rulesFor_(job, ctx);
+  if (!p.problems.some(x => x.level === 'FAIL')) {
+    if (id === 'awards') Engine.status.fillAwards(p, hist, R, ctx.cfg.settings.asOf || new Date()); else Engine.status.fillSubmissions(p, hist, R);
+  }
+  return (ctx.cache[id] = p);
+}
+
+/** The ID List as an index: from the file being loaded, or the tab. */
+function idsFor_(job, src, ctx) {
+  if (job.files.idlist) { const p = preparedFor_(job, 'idlist', ctx); return Engine.link.index(p.header, p.rows); }
+  if (src) { const p = exportRows_('idlist', src, ctx); return Engine.link.index(p.header, p.rows); }
+  return idIndex_();
+}
+
+/**
+ * Check the Statuses document before anything is replaced. When it has mistakes and an earlier version is loaded, the
+ * load goes on with that version, and Checks says so. Returns false when the document is set aside.
+ */
+function statusDocCheck_(job, ctx) {
+  const props = PropertiesService.getScriptProperties();
+  let fails;
+  try { fails = statusDoc_(job, ctx).problems.filter(x => x.level === 'FAIL').map(x => x.message); }
+  catch (e) { fails = [e.message]; }
+  const before = { statuses: tabRows_('Statuses'), types: tabRows_('Types') };
+  if (fails.length) {
+    const text = 'Statuses document (' + job.files.statuses.name + '): ' + fails.join(' ');
+    if (job.replacingSample || job.sample || !before.statuses.rows.length) throw new Error(text);
+    job.notes.push('Statuses REVIEW: The new version has mistakes, so the last good version is still in use. ' + text);
+    log_('Statuses document', 'Not used; the last good version stays in place. ' + text, 'REVIEW');
+    props.setProperty('STATUSES_PROBLEM', text.slice(0, 900));
+    STATUS_DOC.forEach(id => { delete job.files[id]; });
+    job.datasets = job.datasets.filter(id => STATUS_DOC.indexOf(id) < 0);
+    job.steps = job.steps.filter(x => STATUS_DOC.indexOf(x.ds) < 0);
+    ctx.cache = {};
+    return false;
+  }
+  props.deleteProperty('STATUSES_PROBLEM');
+  const doc = statusDoc_(job, ctx);
+  doc.problems.forEach(x => job.notes.push('Statuses ' + x.level + ': ' + x.message));
+  if (!job.replacingSample && !job.sample) {
+    const ch = Engine.status.changes(before, { statuses: doc.docs.statuses, types: doc.docs.types });
+    if (ch.all.length) log_('Statuses document', ch.all.length + ' change(s): ' + ch.all.join('; '), ch.past.length ? 'REVIEW' : 'OK');
+    if (ch.past.length) job.notes.push('Statuses REVIEW: ' + ch.past.length + ' rule(s) were changed in place, which changes past numbers too: ' + ch.past.slice(0, 5).join('; ') + '. To keep past numbers, end the old row with "Effective to" and add a new row.');
+  }
+  return true;
 }
 
 function layoutFor_(cfg) {
@@ -420,6 +608,7 @@ function layoutFor_(cfg) {
   tabs[TAB.AWARD_SUMMARY] = Engine.summaries.AWARD_HEADERS;
   tabs[TAB.MONTHLY] = Engine.summaries.MONTHLY_HEADERS;
   tabs[TAB.QUALITY] = ['Unmapped status', 'Records'];
+  tabs[TAB.FINISHED] = Engine.workflows.FINISHED_HEADERS;
   return Engine.formulas.layout(tabs);
 }
 
@@ -429,11 +618,12 @@ function runStep_(job, step, ctx, t0) {
   const ds = step.ds ? Engine.model.dataset(step.ds) : null;
   switch (step.kind) {
     case 'check': {
+      if (step.ds === 'statuses' && !statusDocCheck_(job, ctx)) return false; // its steps were taken out: go on with the next one
       const p = preparedFor_(job, step.ds, ctx);
       const fail = p.problems.filter(x => x.level === 'FAIL');
       if (fail.length) throw new Error(ds.tab + ' (' + job.files[step.ds].name + '): ' + fail.map(x => x.message).join(' '));
       const current = Math.max(0, values_(ds.tab).length - 1);
-      if (!job.force && current > 100 && p.rows.length < current * IO.DROP_TOLERANCE) {
+      if (!job.force && !job.replacingSample && current > 100 && p.rows.length < current * IO.DROP_TOLERANCE) {
         throw new Error(ds.tab + ': the new file has ' + p.rows.length + ' rows but ' + current + ' are loaded now. It may be cut off. ' +
           'If it is right, use Data Hub › Reload one export › Load anyway.');
       }
@@ -449,7 +639,7 @@ function runStep_(job, step, ctx, t0) {
         const sh = hub_().getSheetByName(d.tab);
         if (sh && sh.getLastRow() > 1) sh.getRange(2, 1, sh.getLastRow() - 1, Math.max(1, sh.getLastColumn())).clearContent();
       });
-      [TAB.TRACKING, TAB.FINISHED].forEach(t => { const sh = hub_().getSheetByName(t); if (sh) sh.clearContents(); });
+      [TAB.TRACKING, TAB.FINISHED, TAB.SNAPSHOTS].forEach(t => { const sh = hub_().getSheetByName(t); if (sh) sh.clearContents(); });
       const lg = hub_().getSheetByName(TAB.LOG);
       if (lg && lg.getLastRow() > 1) lg.getRange(2, 1, lg.getLastRow() - 1, Math.max(1, lg.getLastColumn())).clearContent();
       job.notes.push('Sample data replaced.');
@@ -474,7 +664,7 @@ function runStep_(job, step, ctx, t0) {
         sh.getRange(1, 1, 1, w).setValues([p.header]);
         fields.forEach((f, j) => {
           if (!n) return;
-          const fmt = f.type === 'date' ? 'yyyy-mm-dd' : f.name === 'Amount' ? '#,##0.00' : f.type === 'text' && !f.calc ? '@' : '';
+          const fmt = f.type === 'date' ? 'yyyy-mm-dd' : f.type === 'datetime' ? 'yyyy-mm-dd hh:mm' : f.name === 'Amount' ? '#,##0.00' : f.type === 'text' && !f.calc ? '@' : '';
           if (fmt) sh.getRange(2, j + 1, n, 1).setNumberFormat(fmt);
         });
         sh.setFrozenRows(1);
@@ -484,7 +674,7 @@ function runStep_(job, step, ctx, t0) {
       while (step.at < n) {
         if (step.wrote && Date.now() - t0 > JOB.BUDGET_MS) { step.wrote = false; return false; }
         step.wrote = true;
-        const part = p.rows.slice(step.at, step.at + IO.WRITE_CHUNK).map(r => r.slice(0, lastSrc).map((v, j) => cell_(v, fields[j].type === 'text')));
+        const part = p.rows.slice(step.at, step.at + IO.WRITE_CHUNK).map(r => r.slice(0, lastSrc).map((v, j) => (fields[j].type === 'datetime' && v instanceof Date ? serialTime_(v) : cell_(v, fields[j].type === 'text'))));
         sh.getRange(2 + step.at, 1, part.length, lastSrc).setValues(part);
         step.at += part.length;
       }
@@ -535,6 +725,10 @@ function runStep_(job, step, ctx, t0) {
       processStatus_(cfg);
       return true;
     }
+    case 'quality': {
+      writeQuality_(cfg);
+      return true;
+    }
     case 'aicopy': {
       // A failed AI copy never undoes a good load: note it and carry on.
       try { const r = writeAiCopy_(cfg); job.notes.push('AI copy written (' + r.rows + ' rows).'); }
@@ -549,7 +743,9 @@ function runStep_(job, step, ctx, t0) {
       if (typeof refreshStartHere_ === 'function') refreshStartHere_();
       clearDashCache_();
       const mins = Math.round((Date.now() - job.started) / 60000);
-      log_(job.refreshOnly ? 'Refresh' : 'Load', 'Finished in ' + mins + ' min. ' + job.notes.join(' '), job.notes.some(x => / (REVIEW|FAIL):/.test(x)) ? 'REVIEW' : 'OK');
+      // The template ships with an empty log.
+      if (job.sample) { const lg = hub_().getSheetByName(TAB.LOG); if (lg && lg.getLastRow() > 1) lg.getRange(2, 1, lg.getLastRow() - 1, Math.max(1, lg.getLastColumn())).clearContent(); }
+      else log_(job.refreshOnly ? 'Refresh' : 'Load', 'Finished in ' + mins + ' min. ' + job.notes.join(' '), job.notes.some(x => / (REVIEW|FAIL):/.test(x)) ? 'REVIEW' : 'OK');
       return true;
     }
   }
@@ -593,12 +789,14 @@ function rebuildDerived_(cfg, only) {
   // Award Summary needs the Awards rows (Proposal ID and Award Date only).
   if (!only || only === TAB.AWARD_SUMMARY) {
     const aw = values_('Awards');
+    cfg.settings.ownIds = idIndex_().own; // the ID List may have been loaded in this same run
     if (aw.length > 1) prepared.awards = { header: aw[0].map(String), rows: aw.slice(1).filter(r => r[0] !== '') };
   }
   const through = latestThrough_();
   const wantDash = !only || /^DASH_/.test(only);
   const plan = Engine.workbook.plan(prepared, cfg.config, cfg.settings, {
-    platform: 'google', skipData: true, dataThrough: through, measures: cfg.measures,
+    platform: 'google', skipData: true, dataThrough: through, measures: cfg.measures, snapshots: Engine.snapshots.latest(values_(TAB.SNAPSHOTS)),
+    statusesProblem: PropertiesService.getScriptProperties().getProperty('STATUSES_PROBLEM') || '',
     dash: wantDash ? dashPages_(cfg).filter(p => !only || 'DASH_' + p.id === only) : [] });
   const props = PropertiesService.getScriptProperties();
   plan.sheets.forEach(s => {
@@ -666,7 +864,7 @@ function ensureChartsTab_() {
 /** The latest Award Date, Submission Date or Period in the Sheet. */
 function latestThrough_() {
   let best = null;
-  [['Awards', 'Award Date'], ['Submissions', 'Submission Date'], ['Expenditures', 'Period']].forEach(([tab, f]) => {
+  [['Awards', 'Award Date'], ['Submissions', 'Submission Date'], ['Expenditures', 'Period'], ['Cost Share', 'Period']].forEach(([tab, f]) => {
     const sh = hub_().getSheetByName(tab);
     if (!sh || sh.getLastRow() < 2) return;
     const h = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0].map(String);
@@ -705,7 +903,9 @@ function writeSettingsLists_(planned) {
   sh.getRange(1, 1, block.length, 4).setValues(block.map(r => r.map(v => (v instanceof Date ? serial_(v) : v))));
   if (extra.length) sh.getRange(block.length + 2, 1, extra.length, 2).setValues(extra);
   const t = block.findIndex(r => String(r[0]).indexOf('Today') === 0);
-  if (t >= 0) sh.getRange(t + 1, 2).setFormula('=TODAY()').setNumberFormat('yyyy-mm-dd');
+  if (t >= 0) sh.getRange(t + 1, 2).setFormula(block[t][1]).setNumberFormat('yyyy-mm-dd');
+  const a = block.findIndex(r => r[0] === Engine.settings.byId.asOf.name);
+  if (a >= 0) sh.getRange(a + 1, 2).setNumberFormat('yyyy-mm-dd');
   const width = planned.rows[0].length;
   if (width > 5) {
     sh.getRange(1, 6, 41, width - 5).clearContent();
@@ -719,45 +919,54 @@ function writeSettingsLists_(planned) {
 }
 
 /* ------------------------------------------------------------------ */
-/* Status snapshot (service levels)                                    */
+/* Service levels                                                      */
 /* ------------------------------------------------------------------ */
 
-/** Process today's status report into Status Tracking, Finished Times and Data Quality. */
+/** Work out Status Tracking and Finished Times from Status History. The same history always gives the same times. */
 function processStatus_(cfg) {
-  const st = values_('Status');
-  const today = new Date();
-  let tracking = [], finished = [], unmapped = [];
-  if (st.length > 1) {
-    const h = st[0].map(String);
-    const c = n => h.indexOf(n);
-    const report = st.slice(1).map(r => ({ id: r[c('Record ID')], workflow: c('Workflow') >= 0 ? r[c('Workflow')] : '', status: r[c('Status')], date: r[c('Status Date')] }));
-    const prevRows = values_(TAB.TRACKING);
-    const prev = prevRows.length > 1 ? prevRows.slice(1).map(r => { const o = {}; prevRows[0].forEach((k, i) => { o[k] = r[i]; }); return o; }) : [];
-    const res = Engine.workflows.snapshot(report, prev, cfg.workflows, today, cfg.settings);
-    tracking = res.tracking; finished = res.finished; unmapped = res.unmapped;
-  }
-  const H = Engine.workflows.TRACK_HEADERS;
-  writeSheet_({ name: TAB.TRACKING, rows: [H].concat(tracking.map(t => H.map(k => t[k]))), hidden: true, freeze: 1, dateCols: [4, 7, 13, 14] });
-  if (finished.length) {
-    const fs = sheet_(TAB.FINISHED, true);
-    const FH = Engine.workflows.FINISHED_HEADERS;
-    if (fs.getLastRow() === 0) fs.appendRow(FH);
-    fs.getRange(fs.getLastRow() + 1, 1, finished.length, FH.length).setValues(finished.map(f => FH.map(k => cell_(f[k]))));
-    fs.hideSheet();
-  }
-  writeQuality_(cfg, unmapped);
+  const today = cfg.settings.asOf || new Date(), R = rulesNow_();
+  const hist = Engine.status.index(tabRows_('Status History'), cfg.settings.asOf);
+  const map = readConfig_().workflows; // the Statuses document may have been loaded in this same run
+  const res = Engine.workflows.run(hist, map, R, today, cfg.settings, Engine.workflows.datedTypes(tabRows_('Awards'), tabRows_('Submissions')));
+  const put = (name, H, rows, dates) => writeSheet_({ name, rows: [H].concat(rows.map(t => H.map(k => t[k]))), hidden: true, freeze: 1, textCols: [1, 2], dateCols: dates.map(d => H.indexOf(d) + 1) });
+  put(TAB.TRACKING, Engine.workflows.TRACK_HEADERS, res.tracking, ['Status Date', 'Area Entered', 'Workflow Entered']);
+  put(TAB.FINISHED, Engine.workflows.FINISHED_HEADERS, res.finished, ['Entered', 'Left']);
+}
+
+/* ------------------------------------------------------------------ */
+/* Year-end snapshots                                                  */
+/* ------------------------------------------------------------------ */
+
+/** Save a fiscal year's figures as they stand now, for the university and each college. Returns the number of rows. */
+function saveSnapshot_(fy) {
+  const cfg = readConfig_(), tabs = {}, colleges = {};
+  ['Submissions', 'Awards', 'Expenditures', 'Cost Share'].forEach(t => { tabs[t] = values_(t); });
+  const om = tabRows_('Org Map'), c = n => om.header.indexOf(n);
+  om.rows.forEach(r => { colleges[String(r[c('College Code')])] = String(r[c('College Name')]); });
+  let who = '';
+  try { who = Session.getActiveUser().getEmail(); } catch (e) { /* not available to everyone */ }
+  const rows = Engine.snapshots.take(fy, cfg.measures, tabs, Object.keys(colleges).sort().map(k => ({ code: k, name: colleges[k] })), new Date(), who);
+  const sh = sheet_(TAB.SNAPSHOTS, true);
+  if (sh.getLastRow() === 0) sh.appendRow(Engine.snapshots.HEADERS);
+  const at = sh.getLastRow() + 1;
+  if (sh.getMaxRows() < at + rows.length) sh.insertRowsAfter(sh.getMaxRows(), at + rows.length - sh.getMaxRows());
+  sh.getRange(at, 1, rows.length, rows[0].length).setValues(rows.map(r => r.map(v => (v instanceof Date ? serialTime_(v) : v))));
+  sh.getRange(at, 2, rows.length, 1).setNumberFormat('yyyy-mm-dd hh:mm:ss');
+  log_('Year-end snapshot', 'Saved FY' + fy + ' (' + rows.length + ' figures).', 'OK');
+  return rows.length;
 }
 
 /** Data Quality: sections side by side, each with a title row and a header row. */
-function writeQuality_(cfg, unmapped) {
+function writeQuality_(cfg) {
+  const unmapped = Engine.status.undefinedIn(Engine.status.index(tabRows_('Status History'), cfg.settings.asOf), rulesNow_());
   const tabs = {};
-  ['Awards', 'Submissions', 'Expenditures', TAB.AWARD_SUMMARY].forEach(t => {
+  ['Awards', 'Submissions', 'Expenditures', 'Types', TAB.AWARD_SUMMARY].forEach(t => {
     const v = values_(t);
     if (v.length) tabs[t] = { header: v[0].map(String), rows: v.slice(1) };
   });
-  const sections = Engine.checks.dataQuality(tabs, unmapped);
+  const sections = Engine.checks.dataQuality(tabs, unmapped, cfg.settings);
   // The unmapped-status section goes first so the check can count its column.
-  sections.sort((a, b) => (b.title.indexOf('Workflows') >= 0) - (a.title.indexOf('Workflows') >= 0));
+  sections.sort((a, b) => (b.headers[0] === 'Unmapped status') - (a.headers[0] === 'Unmapped status'));
   const height = 2 + sections.reduce((m, s) => Math.max(m, s.rows.length), 0);
   const width = sections.reduce((w, s) => w + s.headers.length + 1, 0);
   const grid = [];
@@ -784,7 +993,7 @@ function writeAiCopy_(cfg) {
   cfg = cfg || readConfig_();
   const dict = values_(TAB.DICTIONARY);
   const res = Engine.aicopy.build({
-    tabs: { Awards: values_('Awards'), Submissions: values_('Submissions'), Expenditures: values_('Expenditures') },
+    tabs: { Awards: values_('Awards'), Submissions: values_('Submissions'), Expenditures: values_('Expenditures'), 'Cost Share': values_('Cost Share') },
     orgMap: values_('Org Map'), config: cfg.config, measures: cfg.measures, settings: cfg.settings,
     notes: (section_(dict, 'Notes') || []).slice(1), checks: values_(TAB.CHECKS), monthly: values_(TAB.MONTHLY), madeAt: new Date()
   });

@@ -16,7 +16,7 @@ function candidates_() {
   const out = {};
   [['Awards', ['Sponsor', 'PI', 'Department Code', 'College Code', 'Research Group', 'Funding Source']], ['Submissions', ['Sponsor', 'Funding Source', 'Research Group']],
    ['Expenditures', ['Sponsor', 'Department Code', 'Cost Category', 'Research Group']], ['Org Map', ['College Code']],
-   ['Award Summary', ['Sponsor', 'Department Code']]].concat(Engine.custom.list().map(d => [d.tab, ['Department Code', 'College Code', 'Sponsor', 'PI']])).forEach(([tab, fields]) => {
+   ['Award Summary', ['Sponsor', 'Department Code']], ['Finished Times', ['Type', 'Team']]].concat(Engine.custom.list().map(d => [d.tab, ['Department Code', 'College Code', 'Sponsor', 'PI']])).forEach(([tab, fields]) => {
     const sh = hub_().getSheetByName(tab);
     if (!sh || sh.getLastRow() < 2) return;
     const h = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0].map(String);
@@ -306,7 +306,7 @@ function trackingRows_(state) {
   const ah = (as[0] || []).map(String), c = n => ah.indexOf(n);
   const byKey = {};
   as.slice(1).forEach(r => { byKey[String(r[0])] = r; });
-  const awardOf = t => byKey[Engine.util.baseId(t['Record ID'])] || byKey[String(t['Record ID'])];
+  const awardOf = t => byKey[String(t['Record ID'])] || byKey[Engine.util.baseId(t['Record ID'])];
   if (state.college || state.sponsor || state.pi || state.department) {
     rows = rows.filter(t => {
       const r = awardOf(t);
@@ -324,12 +324,12 @@ function trackingRows_(state) {
 function agingNow_(state) {
   const cfg = readConfig_();
   const tr = trackingRows_(state);
-  if (!tr) return { areas: [], note: 'No status report loaded. Service levels appear after the Status export is loaded and the Workflows table is filled in.' };
+  if (!tr) return { areas: [], note: 'No statuses to time yet. Service levels appear once the Statuses document lists your workflows and Status History has dates.' };
   const rows = tr.rows;
   const ag = Engine.workflows.aging(rows, cfg.workflows, cfg.settings);
-  return { areas: ag.map(a => ({ workflow: a.workflow, area: a.area, target: a.target, count: a.count, groups: a.groups, byGroup: a.byGroup,
-    median: a.median, over: a.over, holds: a.holds,
-    status: a.target === null || a.target === '' ? '' : Engine.measures.slaStatus({ target: a.target, warning: a.target * 1.25, better: 'Lower' }, a.median) })) };
+  return { areas: ag.map(a => ({ workflow: a.workflow, area: a.area, target: a.target, statusTimed: a.statusTimed, statusOver: a.statusOver, count: a.count, groups: a.groups, byGroup: a.byGroup,
+    median: a.median, team: a.team, over: a.over, holds: a.holds,
+    status: a.target === null || a.target === '' ? '' : Engine.measures.slaStatus({ target: a.target, warning: a.target * 1.25, better: 'Lower' }, a.team) })) };
 }
 
 /**
@@ -448,13 +448,13 @@ function dashboardDownload(pageId, chartId, state) {
 
 /**
  * Service levels download: the items waiting (Status Tracking rows for the filters, with the award's college,
- * department, sponsor and PI), the Workflows table, and a Chart sheet whose counts and medians are live formulas
+ * department, sponsor and PI), the Workflows tab, and a Chart sheet whose counts and medians are live formulas
  * over the items.
  */
 function agingDownload_(page, chart, state, boot) {
   const cfg = readConfig_();
   const tr = trackingRows_(state);
-  if (!tr) throw new Error('No status report is loaded yet, so there is nothing to download.');
+  if (!tr) throw new Error('There are no statuses to time yet, so there is nothing to download.');
   const names = { college: {}, dept: {} };
   boot.filters.colleges.forEach(c => { names.college[c.code] = c.name; });
   boot.filters.departments.forEach(d => { names.dept[d.code] = d.name; });
@@ -478,7 +478,7 @@ function agingDownload_(page, chart, state, boot) {
       '=IFERROR(ARRAYFORMULA(MEDIAN(IF((' + R('Workflow') + '=$A' + r + ')*(' + R('Area') + '=$B' + r + '),' + R('Days in Area') + '))),"")']
       .concat(groups.map((g, j) => '=COUNTIFS(' + where + ',' + R('Age Group') + ',' + Engine.util.colLetter(5 + j) + '$1)'),
         [a.target === null || a.target === '' ? '' : a.target,
-          '=IF($' + T + r + '="","",COUNTIFS(' + where + ',' + R('Days in Area') + ',">"&$' + T + r + '))',
+          '=IF($' + T + r + '="","",COUNTIFS(' + where + ',' + R('Team Days') + ',">"&$' + T + r + '))',
           '=COUNTIFS(' + where + ',' + R('Hold reason') + ',"?*")']);
   }));
   const tmp = SpreadsheetApp.create('Data Hub download service levels ' + new Date().toISOString());
@@ -487,7 +487,7 @@ function agingDownload_(page, chart, state, boot) {
     const sCh = tmp.insertSheet('Chart', 0);
     tmp.deleteSheet(first);
     writeDownloadTab_(tmp, { tab: 'Items waiting', header, rows });
-    const wf = section_(values_(TAB.DICTIONARY), 'Workflows') || [];
+    const wf = values_('Workflows');
     if (wf.length) {
       const w = wf.reduce((m, r) => Math.max(m, r.length), 1);
       writeDownloadTab_(tmp, { tab: 'Workflows', header: wf[0].slice(0, w), rows: wf.slice(1).filter(r => r.some(x => x !== '')).map(r => r.slice(0, w)) });
@@ -506,8 +506,8 @@ function agingDownload_(page, chart, state, boot) {
       ['College', label('college', state.college)], ['Department', label('dept', state.department)], ['Sponsor', state.sponsor || 'All'], ['PI', state.pi || 'All'],
       ['Period', 'Not used: service levels show items waiting today'], ['Data through', boot.dataThrough], ['Downloaded', new Date().toISOString()], ['Data Hub', hub_().getName()], ['', ''],
       ['How it works', 'The Chart sheet counts the Items waiting rows with live formulas: items per area, the median days in the area, items in each age group, items over the target and items with a hold reason. Change a row on Items waiting and the Chart sheet recalculates.'],
-      ['Items waiting', rows.length.toLocaleString('en-US') + ' rows from Status Tracking. Days in Area counts from when the item entered the area, holds included, as of the last load. The last columns add the award\'s college, department, sponsor and PI, and the row the item sits on in the Data Hub.'],
-      ['Workflows', 'Your Workflows table from the Data Dictionary: which status belongs to which area, hold reasons and targets.']];
+      ['Items waiting', rows.length.toLocaleString('en-US') + ' rows from Status Tracking. Days in Area counts from when the item entered the area; Team Days and Hold Days split it into time with the team and time on hold, as of the last load. Targets are compared with Team Days. The last columns add the award\'s college, department, sponsor and PI, and the row the item sits on in the Data Hub.'],
+      ['Workflows', 'The Workflows tab of your Statuses document: the steps, teams, hold reasons and targets. An area is the dashboard status that steps share.']];
     if (state.college || state.department || state.sponsor || state.pi) info.push(['Filtered items', 'Only items whose record matches an award in the filters are included; items with no matching award are left out.']);
     sS.getRange(1, 1, info.length, 2).setValues(info);
     sS.setColumnWidth(1, 220); sS.setColumnWidth(2, 700);

@@ -89,6 +89,8 @@ def write_xlsx(plan, path):
                     if is_arr:
                         v.ref = ws.cell(row=r, column=c).coordinate
                         arrays += 1
+                if isinstance(v, str):
+                    v = re.sub(r'[\x00-\x08\x0b\x0c\x0e-\x1f]', '', v)  # .xlsx cannot hold control characters
                 ws.cell(row=r, column=c, value=v)
     for name, ref in plan['names'].items():
         wb.defined_names[name] = DefinedName(name, attr_text=ref)
@@ -117,8 +119,6 @@ def truth(folder):
     aw = []
     for r in rd('InfoEd_Awards.csv'):
         d = pdate(r['Awarded Increment Award Date'])
-        if fy(d) < 2021:
-            continue
         aw.append(dict(pid=r['Institution Number'], d=d, s=pdate(r['Award Increment Start Date']), e=pdate(r['Award Increment End Date']),
                        amt=float(r['Award Increment Total Sponsor Costs']), typ=r['Award Increment Award Type'], sp=r['Sponsor/Scheme Name'],
                        fs=r['Funding Source'], pt=r['Program Type'], col=college_of(r['Associated Department - Proposal Primary']),
@@ -130,11 +130,34 @@ def truth(folder):
         d = pdate(r['Requested Increment Processed Date'])
         if fy(d) < 2021:
             continue
-        subs.append(dict(pid=r['Institution Number'], d=d, amt=float(r['Requested Increment Total Sponsor Costs']), col=college_of(r['Associated Department - Proposal Primary']),
+        subs.append(dict(pid=r['Institution Number'], d=d, typ=r['Submission Type'], amt=float(r['Requested Increment Total Sponsor Costs']), col=college_of(r['Associated Department - Proposal Primary']),
                          sp=r['Sponsor/Scheme Name'], fs=r['Funding Source'], rg='Research' if r['Program Type'] in research else (r['Program Type'] or 'Unspecified')))
     projects = {}
     for r in rd('Oracle_Projects.csv'):
         projects[r['Project Number']] = dict(pid=r['Proposal Number'], status=r['Project Status'], cs=r['Fund Code'] in cs_funds)
+    # Status History, read independently: what each proposal's statuses say, and how long each finished workflow took.
+    rule = {r['System status']: r['Outcome'] for r in rd('Statuses.csv') if not r['System sub-status']}
+    hist = defaultdict(list)
+    for r in rd('Status_History.csv'):
+        hist[r['Proposal ID']].append(r)
+    for s in subs:
+        said = [rule[h['Status']] for h in sorted(hist[s['pid']], key=lambda h: int(h['Sequence'])) if rule[h['Status']] != 'Undecided']
+        s['out'] = said[-1] if said else 'Undecided'
+    timed = []
+    for pid, hs in hist.items():
+        acts = defaultdict(list)
+        for h in sorted(hs, key=lambda h: int(h['Sequence'])):
+            acts[h['Action Number']].append((h['Status'], h['Sub-status'], dt.date.fromisoformat(h['Status Date'][:10])))
+        for seq in acts.values():
+            for name, inside, last in (('new', {'Award in Review', 'Award Setup'}, 'Awarded'), ('mod', {'Modification in Review', 'Modification Hold - Sponsor', 'Modification Setup'}, 'Awarded'),
+                                       ('close', {'Closeout in Progress'}, 'Closed'), ('prop', {'Ready to Submit'}, 'Submitted to Sponsor')):
+                run = [x for x in seq if x[0] in inside]
+                ends = [x for x in seq if x[0] == last]
+                if not run or not ends or ends[0][2] < run[0][2]:
+                    continue
+                pts = run + [ends[0]]
+                hold = sum((pts[i + 1][2] - pts[i][2]).days for i in range(len(run)) if pts[i][0] == 'Modification Hold - Sponsor' or pts[i][1].startswith('Waiting on'))
+                timed.append(dict(d=ends[0][2], total=(ends[0][2] - run[0][2]).days, hold=hold))
     # Award summary
     by = defaultdict(list)
     for a in aw:
@@ -147,8 +170,6 @@ def truth(folder):
     exp = []
     for r in rd('Oracle_Expenditures.csv'):
         d = pdate(r['Period'])
-        if fy(d) < 2021:
-            continue
         p = projects.get(r['Project Number'])
         pid = p['pid'] if p else None
         s = summ.get(pid)
@@ -156,7 +177,12 @@ def truth(folder):
         e = dict(d=d, amt=float(r['Amount']), cs=bool(p and p['cs']), ind=r['Expenditure Category'] == 'Facilities and Administration',
                  col=col, pid=pid, sp=s['sp'] if s else '', fs=s['fs'] if s else '', rg=s['rg'] if s else 'Unspecified')
         exp.append(e)
-    # Spent counts every period loaded (all rows here are within loaded years; earlier rows were skipped on load).
+    for r in rd('Cost_Share.csv'):
+        p = projects.get(r['Project Number'])
+        s = summ.get(p['pid'] if p else None)
+        exp.append(dict(d=pdate(r['Period']), amt=float(r['Amount']), cs=True, ind=False, col=s['col'] if s else org.get(r['Expenditure Org Code'], 'NOT FOUND'),
+                        pid=p['pid'] if p else None, sp=s['sp'] if s else '', fs=s['fs'] if s else '', rg=s['rg'] if s else 'Unspecified'))
+    # Budgets and spending count every period: award history from before the first fiscal year is loaded too.
     for e in exp:
         if e['pid'] in summ:
             if e['cs']:
@@ -176,7 +202,7 @@ def truth(folder):
             s['pace'] = 'Behind' if s['pspent'] * 100 < s['ptime'] * 100 - 15 else ('Ahead' if s['pspent'] * 100 > s['ptime'] * 100 + 15 else 'On pace')
         s['unspent'] = (s['budget'] - s['spent'] if s['budget'] - s['spent'] >= 100 else 0) if s['status'] == 'Closed' else None
         s['over'] = (s['spent'] - s['budget'] if s['spent'] - s['budget'] >= 100 else 0) if s['status'] == 'Closed' else None
-    return dict(aw=aw, subs=subs, exp=exp, summ=summ)
+    return dict(aw=aw, subs=subs, exp=exp, summ=summ, timed=timed)
 
 
 def expected(T, state, years):
@@ -212,15 +238,20 @@ def expected(T, state, years):
         X = [e for e in T['exp'] if keep(e, y)]
         direct = sum(e['amt'] for e in X if not e['cs'] and not e['ind'])
         ind = sum(e['amt'] for e in X if not e['cs'] and e['ind'])
-        nonnce = [a for a in A if a['typ'] != 'No Cost Extension']
+        nonnce = [a for a in A if a['typ'] not in ('No Cost Extension', 'Correction')]
         sa = [s for s in S if s['pid'] in awarded]
-        days = [(first_award[s['pid']] - s['d']).days for s in sa]
+        won, lost = [s for s in S if s['out'] == 'Won'], [s for s in S if s['out'] == 'Not won']
+        W = [w for w in T['timed'] if fy(w['d']) == y and st['from_'] <= fm(w['d']) <= st['to']]
+        days = [(first_award[s['pid']] - s['d']).days for s in sa if s['typ'] != 'Supplement']
         out[y] = {
             'exp_total': direct + ind, 'exp_direct': direct, 'exp_indirect': ind, 'exp_costshare': sum(e['amt'] for e in X if e['cs']),
             'exp_rate': ind / direct if direct else '',
             'awd_amount': sum(a['amt'] for a in A), 'awd_count': len(nonnce), 'awd_new': len([a for a in A if a['typ'] == 'Initial']),
             'awd_median': statistics.median([a['amt'] for a in nonnce]) if nonnce else '',
-            'sub_count': len(S), 'sub_amount': sum(s['amt'] for s in S), 'sub_awarded': len(sa), 'sub_success': len(sa) / len(S) if S else '',
+            'sub_count': len(S), 'sub_amount': sum(s['amt'] for s in S), 'sub_awarded': len(won), 'sub_decided': len(won) + len(lost), 'sub_undecided': len([s for s in S if s['out'] == 'Undecided']),
+            'sub_success': len(won) / len(won + lost) if won + lost else '',
+            'sl_count': len(W), 'sl_days': statistics.median([w['total'] for w in W]) if W else '', 'sl_team': statistics.median([w['total'] - w['hold'] for w in W]) if W else '',
+            'sl_hold': statistics.median([w['hold'] for w in W]) if W else '',
             'sub_days': statistics.median(days) if days else '',
         }
     return out
@@ -264,8 +295,8 @@ def main():
                          ('TestFocus', dict(sponsor='National Science Foundation', fundingSource='Federal', type='Research'))):
         E = expected(T, state, years)
         n = 0
-        for bid in ('exp_years', 'awd_years', 'sub_years'):
-            if sheet == 'TestFocus' and bid == 'sub_years':
+        for bid in ('exp_years', 'awd_years', 'sub_years', 'sl_years'):
+            if (sheet == 'TestFocus' and bid == 'sub_years') or (sheet != 'Test' and bid == 'sl_years'):
                 continue
             for r in block(sheet, bid):
                 mid = r[1]

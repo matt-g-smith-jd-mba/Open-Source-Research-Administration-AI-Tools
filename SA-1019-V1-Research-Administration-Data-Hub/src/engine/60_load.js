@@ -8,6 +8,14 @@
 Engine.load = (function () {
   var U = Engine.util, F = Engine.fiscal;
 
+  /** Column names to look for: the Data Dictionary's, then the chosen preset's (so new preset names work in older copies). */
+  function namesFor(id, config, settings) {
+    var names = Engine.dictionary.names(config, id), p = Engine.presets.byId(settings['preset_' + id]), out = {};
+    Object.keys(names).forEach(function (k) { out[k] = names[k].slice(); });
+    if (p) Object.keys(p.map).forEach(function (k) { out[k] = (out[k] || []).concat(p.map[k]); });
+    return out;
+  }
+
   /**
    * headers: export header row; rows: export data rows (arrays).
    * config: Engine.dictionary.parse(...); settings: Engine.settings.parse(...).
@@ -18,7 +26,12 @@ Engine.load = (function () {
     var ds = Engine.model.dataset(datasetId);
     var fields = config.datasets[ds.id].fields;
     var src = fields.filter(function (x) { return !x.calc; });
-    var res = Engine.presets.resolve(ds.id, headers, Engine.dictionary.names(config, ds.id), src);
+    if (ds.id === 'orgmap') {
+      // An indented hierarchy is turned into the four Org Map columns first.
+      var tree = Engine.hierarchy.toOrgMap([headers].concat(rows), settings.collegeLevel);
+      if (tree) { headers = tree[0]; rows = tree.slice(1); }
+    }
+    var res = Engine.presets.resolve(ds.id, headers, namesFor(ds.id, config, settings), src);
     var problems = [];
     if (res.missing.length) {
       problems.push({ level: 'FAIL', message: 'Required column' + (res.missing.length > 1 ? 's' : '') + ' not found: ' + res.missing.join(', ') +
@@ -27,7 +40,8 @@ Engine.load = (function () {
     }
     var header = fields.map(function (x) { return x.name; });
     var out = [];
-    var stats = { read: 0, kept: 0, blank: 0, beforeFirstYear: 0, badDate: 0, badNumber: 0 };
+    var stats = { read: 0, kept: 0, blank: 0, beforeFirstYear: 0, badDate: 0, badNumber: 0, errors: 0 };
+    var history = settings.loadHistory && (ds.id === 'awards' || ds.id === 'expenditures' || ds.id === 'costshare');
     var dateField = ds.date;
     var bad = { date: {}, number: {} };
     for (var i = 0; i < rows.length; i++) {
@@ -39,11 +53,13 @@ Engine.load = (function () {
       for (var j = 0; j < fields.length; j++) {
         var fd = fields[j];
         if (fd.calc) { o[j] = ''; continue; }
+        if (fd.fill) { o[j] = ''; continue; } // filled in by Engine.status
         var ci = res.cols[fd.name];
         var raw = ci === undefined ? '' : r[ci];
+        if (U.isError(raw)) { stats.errors++; raw = ''; }
         var v;
-        if (fd.type === 'date') {
-          v = U.date(raw);
+        if (fd.type === 'date' || fd.type === 'datetime') {
+          v = fd.type === 'date' ? U.date(raw) : U.dateTime(raw);
           if (v === null) { if (U.text(raw) !== '' && !/^0*2-12-02|^0002/.test(U.text(raw))) { stats.badDate++; bad.date[fd.name] = (bad.date[fd.name] || 0) + 1; } v = ''; }
         } else if (fd.type === 'number') {
           v = U.num(raw);
@@ -53,13 +69,14 @@ Engine.load = (function () {
         }
         o[j] = v;
         if (dateField && fd.name === dateField && v instanceof Date) {
-          if (F.year(v, settings.fyStartMonth) < settings.firstFiscalYear) skip = true;
+          if (!history && F.year(v, settings.fyStartMonth) < settings.firstFiscalYear) skip = true;
         }
       }
       if (skip) { stats.beforeFirstYear++; continue; }
       out.push(o);
     }
     stats.kept = out.length;
+    if (stats.errors) problems.push({ level: 'REVIEW', message: stats.errors + ' cell(s) hold a spreadsheet error such as #N/A; they were left blank.' });
     Object.keys(bad.date).forEach(function (k) {
       problems.push({ level: 'REVIEW', message: bad.date[k] + ' row(s) have a "' + k + '" that is not a date; it was left blank.' });
     });

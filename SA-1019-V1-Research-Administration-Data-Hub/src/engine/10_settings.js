@@ -28,27 +28,31 @@ Engine.settings = (function () {
 
     { id: 'fyStartMonth', name: 'Fiscal year starts in', type: 'month', def: 7, group: 'Fiscal year', options: [7, 10, 1],
       help: 'July (July 1 – June 30), October (October 1 – September 30) or January (January 1 – December 31).' },
-    { id: 'firstFiscalYear', name: 'First fiscal year to load', type: 'number', def: 2021, group: 'Fiscal year',
-      help: 'Rows from earlier fiscal years are skipped on load. Five years are shown; extra years help comparisons.' },
+    { id: 'firstFiscalYear', name: 'First fiscal year to load', type: 'firstyear', def: 'Auto', group: 'Fiscal year',
+      help: 'Auto = one year before the years shown, moving on by itself each fiscal year. Or type a year such as 2021. Earlier submissions are skipped.' },
     { id: 'yearsShown', name: 'Fiscal years shown', type: 'number', def: 5, group: 'Fiscal year',
       help: 'The current year and the years before it, oldest first.' },
+    { id: 'asOf', name: 'As-of date', type: 'asof', def: 'Today', group: 'Fiscal year',
+      help: 'Today, or a fixed date such as 2026-06-30 to check the Data Hub against a report from that day. Active awards, ending soon, pace and service levels use it.' },
+    { id: 'loadHistory', name: 'Load earlier award history', type: 'yesno', def: 'Yes', group: 'Fiscal year',
+      help: 'Yes = awards and expenditures from before the first fiscal year are loaded too, so each award\'s budget, spending, sponsor and PI are complete. They are never charted by year.' },
 
     { id: 'researchProgramTypes', name: 'Research program types', type: 'list', def: 'Research-Basic, Research-Applied, Research-Development', group: 'Counting rules',
       help: 'Program types grouped as Research (the HERD Survey grouping). Separate with commas.' },
-    { id: 'ncTypes', name: 'No-cost extension types', type: 'list', def: 'No Cost Extension, No-Cost Extension, NCE', group: 'Counting rules',
-      help: 'Award types that are no-cost extensions. They are left out of counts, medians and size brackets.' },
-    { id: 'newAwardTypes', name: 'New award types', type: 'list', def: 'Initial, New', group: 'Counting rules',
-      help: 'Award types that are the first increment of a new award (for the "New awards" count).' },
     { id: 'faCategories', name: 'Indirect cost categories', type: 'list', def: 'Facilities and Administration, F&A, Indirect Costs', group: 'Counting rules',
       help: 'Expenditure categories that are indirect (F&A) costs. Every other category is direct.' },
     { id: 'costShareText', name: 'Cost share fund text', type: 'text', def: 'Cost Share', group: 'Counting rules',
       help: 'When projects have no Cost Share column, a fund whose description contains this text is cost share.' },
     { id: 'closedProjectStatuses', name: 'Closed project statuses', type: 'list', def: 'Closed', group: 'Counting rules',
-      help: 'Project statuses that mean closed after the final invoice. An award is closed when all its non-cost-share projects are.' },
+      help: 'Used with a Projects export: project statuses that mean closed after the final invoice. An award is closed when all its non-cost-share projects are.' },
     { id: 'cancelledProjectStatuses', name: 'Canceled project statuses', aliases: ['Cancelled project statuses'], type: 'list', def: 'Cancelled, Canceled', group: 'Counting rules',
       help: 'Canceled projects are ignored when deciding whether an award is closed.' },
-    { id: 'joinOnBase', name: 'Join on base numbers', type: 'yesno', def: 'Yes', group: 'Counting rules',
-      help: 'Match identifiers on the text before the first "-" or "." (4015732-SP01 matches 4015732).' },
+    { id: 'idParts', name: 'Parts in a base number', type: 'number', def: 1, group: 'Counting rules', options: [1, 2, 3, 0],
+      help: 'How many parts of a proposal ID, separated by "-" or ".", make up the number that its supplements and continuations share. 1: 4015732-01 belongs to 4015732 (InfoEd, Kuali). 2: 26-0001-P0001 belongs to 26-0001 (Cayuse). 0: the whole ID. An ID with its own line on the ID List always stays separate.' },
+    { id: 'idLength', name: 'Characters in a base number', type: 'number', def: 0, group: 'Counting rules',
+      help: 'Only when IDs have no separators: how many characters at the start make up the base number. 0 = use the parts above.' },
+    { id: 'sameIds', name: 'Award numbers can equal proposal IDs', type: 'yesno', def: 'No', group: 'Counting rules',
+      help: 'Yes when your two systems use the same number for the same award. Used after the ID List, to link spending to awards when there is no Projects export.' },
 
     { id: 'endingSoonDays', name: 'Ending soon windows (days)', type: 'list', def: '30, 60, 90', group: 'Portfolio health',
       help: 'Windows for the awards-ending-soon tiles and table.' },
@@ -58,7 +62,7 @@ Engine.settings = (function () {
       help: 'Unspent or overspent amounts smaller than this are ignored.' },
 
     { id: 'businessDays', name: 'Count business days', type: 'yesno', def: 'No', group: 'Service levels',
-      help: 'No = calendar days (default). Yes = weekdays only, skipping the holiday list.' },
+      help: 'No = calendar days (default). Yes = weekdays only, skipping the holiday list. Applies to every service level.' },
     { id: 'holidays', name: 'Holiday list', type: 'list', def: '', group: 'Service levels',
       help: 'Dates (yyyy-mm-dd) skipped when counting business days. Separate with commas.' },
     { id: 'agingBuckets', name: 'Aging buckets (days)', type: 'list', def: '15, 30, 60', group: 'Service levels',
@@ -66,6 +70,12 @@ Engine.settings = (function () {
 
     { id: 'dataFolder', name: 'Exports folder', type: 'url', def: '', group: 'Data',
       help: 'The Drive folder (link or ID) holding the exports. Each dataset can name its own folder below.' },
+    { id: 'file_idlist', name: 'ID List file name contains', type: 'text', def: 'ID List', allowBlank: true, group: 'Data', dataset: 'idlist',
+      help: 'The newest file in the exports folder whose name contains this text is loaded as ID List. Leave blank if you do not use it.' },
+    { id: 'folder_idlist', name: 'ID List folder', type: 'url', def: '', group: 'Data', dataset: 'idlist',
+      help: 'Optional: a different Drive folder for ID List. Blank = the exports folder.' },
+    { id: 'preset_idlist', name: 'ID List preset', type: 'text', def: 'id-list', group: 'Data', dataset: 'idlist',
+      help: 'Which column names to expect. "Custom" = use "Your column name" on the Data Dictionary only.' },
     { id: 'file_awards', name: 'Awards file name contains', type: 'text', def: 'Award', allowBlank: true, group: 'Data', dataset: 'awards',
       help: 'The newest file in the exports folder whose name contains this text is loaded as Awards.' },
     { id: 'folder_awards', name: 'Awards folder', type: 'url', def: '', group: 'Data', dataset: 'awards',
@@ -96,17 +106,35 @@ Engine.settings = (function () {
       help: 'Optional: a different Drive folder for Org Map. Blank = the exports folder.' },
     { id: 'preset_orgmap', name: 'Org Map preset', type: 'text', def: 'org-map', group: 'Data', dataset: 'orgmap',
       help: 'Which column names to expect. "Custom" = use "Your column name" on the Data Dictionary only.' },
+    { id: 'tab_orgmap', name: 'Org Map tab', type: 'text', def: 'Department', allowBlank: true, group: 'Data', dataset: 'orgmap',
+      help: 'When the Org Map file is a spreadsheet with several tabs, the name of the tab to read. The first tab is used if there is none with this name.' },
+    { id: 'collegeLevel', name: 'College level in the hierarchy', type: 'number', def: 4, group: 'Data', dataset: 'orgmap',
+      help: 'Only when the Org Map file is an indented hierarchy: the level that is the college or division, counting the top as 1.' },
     { id: 'file_funds', name: 'Fund List file name contains', type: 'text', def: 'Fund', allowBlank: true, group: 'Data', dataset: 'funds',
       help: 'The newest file in the exports folder whose name contains this text is loaded as Fund List. Leave blank if you do not use it.' },
     { id: 'folder_funds', name: 'Fund List folder', type: 'url', def: '', group: 'Data', dataset: 'funds',
       help: 'Optional: a different Drive folder for Fund List. Blank = the exports folder.' },
     { id: 'preset_funds', name: 'Fund List preset', type: 'text', def: 'fund-list', group: 'Data', dataset: 'funds',
       help: 'Which column names to expect. "Custom" = use "Your column name" on the Data Dictionary only.' },
-    { id: 'file_status', name: 'Status file name contains', type: 'text', def: 'Status', allowBlank: true, group: 'Data', dataset: 'status',
-      help: 'The newest file in the exports folder whose name contains this text is loaded as Status. Leave blank if you do not use it.' },
-    { id: 'folder_status', name: 'Status folder', type: 'url', def: '', group: 'Data', dataset: 'status',
-      help: 'Optional: a different Drive folder for Status. Blank = the exports folder.' },
-    { id: 'preset_status', name: 'Status preset', type: 'text', def: 'infoed-status', group: 'Data', dataset: 'status',
+    { id: 'file_statuses', name: 'Statuses file name contains', type: 'text', def: 'Statuses', allowBlank: true, group: 'Data', dataset: 'statuses',
+      help: 'The newest file in the exports folder whose name contains this text is loaded as Statuses, Workflows and Types (one spreadsheet with three tabs). It decides what counts.' },
+    { id: 'folder_statuses', name: 'Statuses folder', type: 'url', def: '', group: 'Data', dataset: 'statuses',
+      help: 'Optional: a different Drive folder for Statuses. Blank = the exports folder.' },
+    { id: 'preset_statuses', name: 'Statuses preset', type: 'text', def: 'statuses', group: 'Data', dataset: 'statuses',
+      help: 'Which column names to expect. "Custom" = use "Your column name" on the Data Dictionary only.' },
+    { id: 'file_history', name: 'Status History file name contains', type: 'text', def: 'Status History', allowBlank: true, group: 'Data', dataset: 'history',
+      help: 'The newest file in the exports folder whose name contains this text is loaded as Status History. Leave blank if you do not use it.' },
+    { id: 'folder_history', name: 'Status History folder', type: 'url', def: '', group: 'Data', dataset: 'history',
+      help: 'Optional: a different Drive folder for Status History. Blank = the exports folder.' },
+    { id: 'preset_history', name: 'Status History preset', type: 'text', def: 'status-history', group: 'Data', dataset: 'history',
+      help: 'Which column names to expect. "Custom" = use "Your column name" on the Data Dictionary only.' },
+    { id: 'historyFile', name: 'Status History file holds', type: 'text', def: 'Full history', group: 'Data', dataset: 'history', options: ['Full history', 'Current status only'],
+      help: '"Full history" = every status each record has had; each file replaces the last. "Current status only" = one row per record; the Data Hub adds each change it sees, so the history builds up from the first load.' },
+    { id: 'file_costshare', name: 'Cost Share file name contains', type: 'text', def: 'Cost Share', allowBlank: true, group: 'Data', dataset: 'costshare',
+      help: 'The newest file in the exports folder whose name contains this text is loaded as Cost Share. Leave blank if you do not use it.' },
+    { id: 'folder_costshare', name: 'Cost Share folder', type: 'url', def: '', group: 'Data', dataset: 'costshare',
+      help: 'Optional: a different Drive folder for Cost Share. Blank = the exports folder.' },
+    { id: 'preset_costshare', name: 'Cost Share preset', type: 'text', def: 'oracle-cost-share', group: 'Data', dataset: 'costshare',
       help: 'Which column names to expect. "Custom" = use "Your column name" on the Data Dictionary only.' },
     { id: 'dashboardYear', name: 'Dashboard fiscal year', type: 'text', def: 'Current', group: 'Dashboard',
       help: '"Current" follows the latest data. A year such as 2026 pins the dashboard to that year.' },
@@ -131,7 +159,7 @@ Engine.settings = (function () {
 
   function coerce(d, raw) {
     var s = U.text(raw);
-    if (s === '') return d.allowBlank ? '' : defaultValue(d);
+    if (s === '') return d.allowBlank ? (d.type === 'list' ? [] : '') : defaultValue(d);
     switch (d.type) {
       case 'number': { var n = U.num(s); return n === null ? defaultValue(d) : n; }
       case 'month': {
@@ -144,6 +172,8 @@ Engine.settings = (function () {
         return mn >= 1 && mn <= 12 ? mn : defaultValue(d);
       }
       case 'yesno': return /^(y|yes|true|1)$/i.test(s);
+      case 'firstyear': { var fy = U.num(s); return fy !== null && fy > 1900 ? fy : 'Auto'; }
+      case 'asof': return U.date(raw) || U.date(s) || ''; // '' = today
       case 'list': return s.split(/\s*[,;\n]\s*/).map(U.text).filter(Boolean);
       case 'color': { var c = Engine.colors.parse(s); return typeof c === 'string' ? c : (d.allowBlank ? '' : defaultValue(d)); }
       default: return s;
@@ -152,6 +182,7 @@ Engine.settings = (function () {
 
   function defaultValue(d) {
     if (d.type === 'yesno') return /^y/i.test(d.def);
+    if (d.type === 'asof') return '';
     if (d.type === 'list') return U.text(d.def) ? String(d.def).split(/\s*,\s*/) : [];
     return d.def;
   }
@@ -171,6 +202,19 @@ Engine.settings = (function () {
       } else if (U.text(r[0]) && U.key(r[0]) !== 'setting') extra[U.text(r[0])] = r[1];
     });
     out.extra = extra;
+    // The Statuses document is one spreadsheet with three tabs, so its other two tabs come from the same file.
+    Engine.model.DATASETS.forEach(function (d) {
+      if (!d.from) return;
+      ['file_', 'folder_'].forEach(function (k) { out[k + d.id] = out[k + d.from]; });
+      out['preset_' + d.id] = d.id;
+    });
+    Engine.model.DATASETS.forEach(function (d) { if (d.fileTab) out['tab_' + d.id] = d.fileTab; });
+    out.joinOnBase = out.idParts > 0 || out.idLength > 0;
+    U.setIdRule(out.idParts, out.idLength);
+    out.historyCurrentOnly = /current/i.test(out.historyFile);
+    // "Auto" becomes a year here, so everything else can treat the first fiscal year as a number.
+    out.firstFiscalYearAuto = out.firstFiscalYear === 'Auto';
+    if (out.firstFiscalYearAuto) out.firstFiscalYear = Engine.fiscal.year(out.asOf || new Date(), out.fyStartMonth) - out.yearsShown;
     return out;
   }
 

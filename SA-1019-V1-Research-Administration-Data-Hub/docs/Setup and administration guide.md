@@ -10,7 +10,7 @@ People who only use the dashboard or the assistant need the *User guide* instead
 
 The Data Hub is a Google Sheet with code inside it. Each morning it:
 
-1. finds your newest exports in a Google Drive folder: awards, submissions and status from your proposal system; projects and expenditures from your financial system; and your list of departments;
+1. finds your newest files in a Google Drive folder: awards, submissions and status history from your proposal system; expenditures from your financial system; your list of departments; and your Statuses document, which says what counts;
 2. loads them into its tabs, adds calculated columns (fiscal year, college, award key and so on) and checks them;
 3. rebuilds the formula tabs that feed the **dashboard**, a web page your colleagues open from a link;
 4. writes the **AI copy**, a values-only Google Sheet that the **Data Hub Assistant** answers questions from.
@@ -22,17 +22,31 @@ Every number on the dashboard is a formula in the workbook. Any chart can be dow
 You need:
 
 - **A Google Workspace account** at your institution (for example a boisestate.edu account). The dashboard is shared within your domain.
-- **Exports that land in one Drive folder.** These can be scheduled reports emailed or saved to Drive, or files you drop in by hand. A file can be CSV, Excel or a Google Sheet; a large CSV can be zipped. The Data Hub reads the newest file whose name contains a word you choose, such as "Award".
+- **Exports that land in one Drive folder.** These can be scheduled reports emailed or saved to Drive, or files you drop in by hand. A file can be CSV, Excel or a Google Sheet; a large CSV can be zipped. The Data Hub reads the newest file whose name contains a word you choose, such as "Award". Put the run date in the name, such as `Awards_06-30-2026.csv`: the latest date in the name is the newest file. Without one, the file changed last is the newest.
 
 | Export | From | Needed? |
 |---|---|---|
 | Awards (one row per award increment) | Proposal system (for example InfoEd) | Yes |
 | Submissions (one row per proposal submission) | Proposal system | Yes |
-| Projects (one row per project, with its award) | Financial system (for example Oracle PPM) | Yes |
+| Projects (one row per project, with its award) | Financial system (for example Oracle PPM) | Optional: without it, projects are worked out from Expenditures, Awards and the ID List |
+| ID List (proposal ID, award number) | You, once | Optional: links the two systems when neither export carries the other's number |
 | Expenditures (project × cost category × month) | Financial system | Yes |
-| Org Map (department code, name, college code, name) | You, once; update it when departments change | Yes |
+| Org Map (department code, name, college code, name) | You, once; update it when departments change. An indented department hierarchy also works | Yes |
 | Fund List (fund code and description) | Financial system | Optional: tells which projects are cost share |
-| Status (each record's current status and date) | Proposal system | Optional: powers the service levels |
+| Statuses (one spreadsheet with the tabs Statuses, Types and Workflows) | You. Start from `templates/Statuses template.xlsx` | **Yes: it decides what counts** |
+| Status History (every status each record has had, with dates) | Proposal system | Recommended. Without it, the Data Hub starts its own from the current statuses |
+| Cost Share (same columns as Expenditures) | Financial system | Optional: cost share spending, kept apart from sponsored spending |
+
+**What each export should include**
+
+- **Submissions:** every submission from July 1 (or your fiscal year's first day) five years before the current fiscal year.
+- **Awards:** every award increment, with no date limit, so each award's budget is complete.
+- **Expenditures:** for any award with spending in those years, all of its transactions, however old.
+- **Status History:** every record that is in Awards or Submissions, with all of its statuses. See `templates/Status History_MM-DD-YYYY.csv` for the columns.
+- **Cost Share:** only cost share spending, and leave it out of Expenditures. Checks warns if it is in both.
+- Send a full replacement each time. Keep no-cost extensions, corrections, credits and $0 rows; the Data Hub decides what counts. Amounts such as `$(4,220.00)` are read as credits.
+
+The dashboard still charts only the fiscal years shown. Turn off **Settings › Load earlier award history** to skip the older rows.
 
 - **A decision about who owns it.** The dashboard runs as the person who publishes it, and the morning refresh runs as the person who turns it on. Use an account that won't leave, or a shared drive that your office controls. If the owner leaves, someone else must republish the dashboard and turn the schedule back on.
 - **Your institution's data rules.** The workbook holds record-level data. Share it only with the people who maintain it. The dashboard and the AI copy are what everyone else uses.
@@ -58,9 +72,9 @@ Choose **Data Hub › Set up…**. The first time, Google asks you to allow the 
 | Connect to an external service | Check GitHub for updates and build chart downloads |
 | Display content in Google apps | The Set up panel and messages |
 | See your email address | Record who did what on the Log tab |
-| Manage your Apps Script projects and deployments | Install updates in one step (section 10) |
+| Manage your Apps Script projects and deployments | Install updates in one step (section 11) |
 
-Then work through the panel's steps (Welcome, Branding, Fiscal year, Data, Org Map, Load, Schedule, Dashboard), choosing **Save and continue** after each. **Start Here** in the workbook shows a checklist that turns green as each step is done.
+Then work through the panel's steps (Welcome, Branding, Fiscal year, Data, Counting and time, Org Map, Load, Schedule, Dashboard), choosing **Save and continue** after each. **Start Here** in the workbook shows a checklist that turns green as each step is done.
 
 ### Step 1: Branding
 
@@ -75,22 +89,51 @@ The preview shows the header and chart colors as you type.
 ### Step 2: Fiscal year
 
 - **Starts in:** July, October or January. Fiscal years are named by the year they end in (July 2026 – June 2027 is FY2027).
-- **First fiscal year to load.** Earlier rows are skipped. Load one or two more years than you show, so comparisons have something to compare with.
+- **First fiscal year to load.** *Auto* keeps one year before the years shown and moves on by itself each fiscal year. Or type a year. Earlier submissions are skipped; earlier awards and expenditures are kept for budgets and balances, but not charted by year.
 - **Fiscal years shown:** how many years the charts compare (default 5).
+- **As-of date:** leave it as *Today*. To check the Data Hub against an older report, type that report's date, such as 2026-06-30. Active awards, ending soon, pace and service levels then use that day. Change it back afterwards.
 
 ### Step 3: Data
 
 1. Paste the link of the **exports folder** and choose **Check folder**. The panel lists each dataset, the file it found and whether every required column was recognized.
 2. For each export, set the text its **file name contains** if the default doesn't match, and choose a **preset**:
    - **InfoEd** and **Oracle** presets know those systems' standard column names.
-   - **My own column names** uses the Data Dictionary (see 8.3). Choose it when your reports use different headers.
+   - **My own column names** uses the Data Dictionary (see 9.3). Choose it when your reports use different headers.
 3. A red "missing" list means a required column wasn't found. Either fix the report, or type your column's header in the Data Dictionary's **Your column name** (several names can be listed, separated by `|`).
 
-### Step 4: Org Map
+### Step 4: Counting and time
+
+Before this step, fill in your Statuses document (section 5) and put it in the exports folder.
+
+- **Which IDs belong together.** Supplements and continuations usually share a base number with the original proposal. Choose how your system writes it; the page shows your own IDs with the base number each would get.
+
+| Choice | Example | Systems |
+|---|---|---|
+| The first part | 4015732-01 → 4015732 | InfoEd, Kuali |
+| The first two parts | 26-0001-P0001 → 26-0001 | Cayuse |
+| The first three parts | | |
+| The whole ID | Nothing is shared | |
+| The first characters | G00123A → G00123, with 6 characters | IDs without "-" or "." |
+
+  Check the preview before you load. If one base number has hundreds of IDs, the choice is wrong.
+- **What your status export holds:** the full history, or only the current status. With only the current status, the Data Hub adds each change it sees, so the history builds up from your first load.
+- **Counting days:** calendar days or business days, with your holidays. Your targets are read as the same kind of days.
+
+### Step 5: Org Map
 
 The Org Map lists every department code and name with its college code and name. Pages roll up by college through it. Load it like the other exports (a file whose name contains "Org Map", with the columns Department Code, Department Name, College Code, College Name), or type it straight into the Org Map tab. After the first load, the Data Quality tab lists any department in your exports that is missing from the Org Map. When a department moves college, change it here; history follows the department's college *today*.
 
-### Step 5: Load
+**A department hierarchy** works too: a spreadsheet with one column per level and the description in the last column. On Settings, **Org Map tab** names the tab to read (default *Department*), and **College level in the hierarchy** says which level is the college or division, counting the top as 1 (default 4). The file can be a Google Sheet filled by IMPORTRANGE; the morning refresh notices when its contents change.
+
+**Departments the file doesn't have**, such as inactive ones on older awards: type them on the **Org Map Additions** tab, with the name exactly as your export spells it. They are added on every load.
+
+### Linking spending to awards
+
+The Data Hub matches spending to awards through Projects. If you have no Projects export, it works one out: each project's award comes from Expenditures, and the award's proposal comes from the **ID List**. If your two systems use the same number for newer awards, set **Settings › Award numbers can equal proposal IDs** to Yes; the ID List is still checked first. An award is closed when its current status has the award state *Closed* in your Statuses document.
+
+IDs match on their base number (step 4). An ID with its own line on the ID List, such as 4015732.M, is kept separate.
+
+### Step 6: Load
 
 Choose **Load all exports now**. The load runs in the background, so you can close the panel.
 
@@ -98,11 +141,11 @@ Choose **Load all exports now**. The load runs in the background, so you can clo
 - Google stops any single run after 6 minutes. The Data Hub saves its place and continues by itself. If nothing moves for 15 minutes, choose **Data Hub › Resume load**.
 - If a load fails, the previous data is put back, and the Log tab says why.
 
-### Step 6: Schedule
+### Step 7: Schedule
 
 Choose the hour of the **morning refresh** and turn it on. It should run after your exports arrive. Each morning it loads any export that changed, or, if none did, refreshes the summaries so that "today" moves on.
 
-### Step 7: Dashboard
+### Step 8: Dashboard
 
 The dashboard is published from the workbook's code. Do this once:
 
@@ -114,27 +157,74 @@ The dashboard is published from the workbook's code. Do this once:
 
 Share that link with colleagues. Updates installed with Data Hub › Install update republish it at the same address.
 
-## 5. Check the first load
+## 5. The Statuses document
+
+This document is the only place that decides what counts, what an open or closed award is, what a success is, and how long each step should take. Make it from `templates/Statuses template.xlsx`, upload it as a Google Sheet to the exports folder, and give editing rights only to the people who own these definitions. The Data Hub reads the latest version each morning.
+
+| Tab | One row for each | Main columns |
+|---|---|---|
+| Statuses | status, and each sub-status | Counts as submitted; Award state (None, Pending, Open, Closed); Outcome (Undecided, Won, Not won, Leave out) |
+| Types | submission type and award type | Counts (Yes, No, Separately); Include dollars; Include in days to award |
+| Workflows | step of each workflow | Team; Clock (Running, On hold, Stopped); Target days; Ends the workflow |
+
+**How it is applied**
+
+- A submission counts when both its status and its type count. An award increment counts when its type counts.
+- **Success rate = won ÷ (won + not won).** Undecided proposals are left out until there is a decision, and so are statuses marked *Leave out*, such as Withdrawn.
+- **Pre-proposals** marked *Separately* have their own count, so a pre-proposal and its full proposal are never two proposals.
+- A status or type that is not in the document is **not counted**. Checks says how many rows that affects, and Data Quality lists them.
+- Names match ignoring capitals and a trailing `*`. Type `(blank)` as the type to cover rows with none.
+
+**Changing a rule without changing past numbers**
+
+1. On the old row, type the last day it applies under **Effective to**.
+2. Add a new row with the new answer, and the first day it applies under **Effective from**.
+
+Each record keeps the row in effect on its submission or award date. If you change an answer on an existing row instead, past numbers change too; the Log lists each change and the load is marked REVIEW.
+
+**If the document has a mistake,** such as two rows in effect at once, the Data Hub keeps using the last good version, loads everything else, and says what to fix on Checks.
+
+### Status History: one source for every status
+
+A record's status is always the latest entry in Status History, up to the as-of date. The status columns in Awards and Submissions are used only until there is a Status History file.
+
+| Column | Needed? | Notes |
+|---|---|---|
+| Proposal ID | Yes | The same ID as in Awards and Submissions |
+| Action Number | If you have it | The increment, amendment or modification the status belongs to |
+| Action Type | If you have it | Supplement, continuation, no-cost extension and so on |
+| Status | Yes | Spelled as in the Statuses document |
+| Sub-status | If you have them | |
+| Status Date | Yes | With the time, if your system has it |
+| Sequence | If you have it | The order of statuses set at the same time |
+
+A submission is tied to its own statuses by action number. Without one, it takes the statuses from its submission date up to the record's next submission. The **Status Matched By** column on Submissions says which way was used, and **Timed by** says the same for workflow times.
+
+### Year-end snapshots
+
+The pages always show live numbers, so a correction in a source system changes past years. When a fiscal year is final in your financial system, choose **Data Hub › Save year-end snapshot…**. It saves the year's figures for the university and for each college as organized that day. Checks then shows how far each main figure has moved since. College totals on the pages always follow your current Org Map.
+
+## 6. Check the first load
 
 1. **Checks tab.** Every check should say PASS. REVIEW means something to look at (for example expenditures on projects with no award); FAIL means something is wrong (for example a required column was empty).
 2. **Data Quality** (Data Hub › Show technical tabs) lists the rows behind each REVIEW, to correct in the source systems.
 3. **Compare three numbers** with reports you trust, for example this year's award dollars, last year's expenditures and the number of submissions last year. Use **Download** on the dashboard chart to see exactly which rows were counted.
 4. **Data Hub › Run test build (timing)** times every page against your data. Pages should take under 30 seconds the first time and are instant after that.
 
-## 6. Set up the Data Hub Assistant
+## 7. Set up the Data Hub Assistant
 
 The assistant answers questions in plain English from the AI copy, and attaches a workbook to every answer showing how each number was worked out.
 
 1. **The AI copy.** It is written after each load, next to the workbook, as "*Workbook name* (AI copy)". Its link is on **Settings › AI copy file**. To write it now: **Data Hub › Write the AI copy now**.
 2. **Choose what the assistant can see.** On the Data Dictionary, set **Assistant sees** to **No** for any field to keep out, for example PI. The next AI copy leaves it blank.
-3. **In Claude:** open **Plugins**, choose **Add › Upload plugin**, and upload `data-hub-assistant.skill` (or `data-hub-assistant.zip`; they are the same). Both are in the repository's `skill/data-hub-assistant` folder and attached to each release. On Team and Enterprise plans an owner may need to allow plugins and skills.
+3. **In Claude:** open **Plugins**, choose **Add › Upload plugin**, and upload `data-hub-assistant.zip` from the release. On Team and Enterprise plans an owner may need to allow plugins and skills.
 4. **Connect Google Drive** in Claude, with an account that can open the AI copy.
 5. **Make a project** named "Data Hub Assistant" with these instructions:
    > Answer questions about research administration numbers with the Data Hub Assistant skill. The data is the Google Sheet "*Workbook name* (AI copy)" in Google Drive. Every number comes from the skill's scripts, with its verification workbook attached.
 6. **Share the AI copy**, view only, with the people who will use the assistant. Share the AI copy, not the workbook.
 7. Paste the project's link into **Settings › Assistant link** and run **Data Hub › Refresh summaries and checks**. An **Ask the Data Hub Assistant** button appears on the dashboard.
 
-## 7. Running it day to day
+## 8. Running it day to day
 
 | When | What to do |
 |---|---|
@@ -142,21 +232,23 @@ The assistant answers questions in plain English from the AI copy, and attaches 
 | A check says FAIL | Read its message on Checks and the latest entry on the **Log** tab. The previous data is still in place. |
 | An export's column was renamed | Add the new header to **Your column name** on the Data Dictionary, then **Data Hub › Reload one export…**. |
 | You fixed a file and want it in now | **Data Hub › Reload one export…** |
+| A status, type or target changed | Edit your **Statuses document**. The next load picks it up; the Log lists what changed. |
+| A fiscal year is final | **Data Hub › Save year-end snapshot…** |
 | Departments changed | Edit the **Org Map** (or replace its export) and reload it. |
 | The dashboard looks out of date | **Data Hub › Refresh summaries and checks**. |
-| A new version is announced | **Data Hub › Install update…** (section 10). |
+| A new version is announced | **Data Hub › Install update…** (section 11). |
 
 What the dashboard shows while a load runs: pages already worked out stay available; others say the Data Hub is refreshing and come back when it finishes.
 
-## 8. Changing what it shows
+## 9. Changing what it shows
 
 You can change titles, definitions and charts on three tabs, with no code. Changes show on the dashboard after the next refresh (**Data Hub › Refresh summaries and checks**).
 
-### 8.1 Charts tab: titles, captions, order, on or off
+### 9.1 Charts tab: titles, captions, order, on or off
 
 Each row is a chart. Edit **Title**, **Caption** or **Order**, or set **On** to No to hide it. Don't change the **Chart ID** of a built-in chart; that's how the Data Hub recognizes it.
 
-### 8.2 Measures tab: how each number is worked out
+### 9.2 Measures tab: how each number is worked out
 
 Each row is a measure: a count, sum, median or ratio of one dataset, with filters.
 
@@ -164,11 +256,11 @@ Each row is a measure: a count, sum, median or ratio of one dataset, with filter
 |---|---|
 | Measure ID | The name charts use. Keep it for built-in measures. |
 | Name, Description | Shown on the dashboard, in downloads and in the AI copy. |
-| Dataset | The tab it reads: Awards, Submissions, Expenditures, Award Summary, Status Tracking, or a dataset you added. |
+| Dataset | The tab it reads: Awards, Submissions, Expenditures, Cost Share, Award Summary, Finished Times, or a dataset you added. |
 | Aggregation | Count, Sum, Average, Median or Ratio. |
 | Value field | The column summed or counted (for a Ratio, `=` and the numerator's Measure ID). |
 | Filters | Conditions, separated by `;`, for example `Is Cost Share=No; Cost Group=Indirect`. Use `=`, `<>`, `>`, `>=`, `<`, `<=`. |
-| Second measure | For a Ratio, the denominator's Measure ID. |
+| Second measure | For a Ratio, the denominator's Measure ID. For a Sum, a measure to add. |
 | Year field | The column that sets the fiscal year (usually Fiscal Year; blank for "today" measures). |
 | Format | count, money, percent or days. |
 | Target, Warning, Better | Optional thresholds; Better is "higher" or "lower". |
@@ -178,19 +270,24 @@ The built-in measures:
 
 | Measure ID | Name | Definition | Worked out from |
 |---|---|---|---|
-| `sub_count` | Proposals submitted | Proposals with a submission date in the period. | Submissions |
-| `sub_amount` | Amount requested | Total sponsor costs requested in the period. | Submissions |
-| `sub_awarded` | Submissions later awarded | Submissions whose proposal later received an award. | Submissions |
-| `sub_success` | Success rate | Share of submissions whose proposal later received an award. | Submissions |
-| `sub_days` | Median days to award | Median days from submission to the first award date of the same proposal. | Submissions |
+| `sub_count` | Proposals submitted | Proposals submitted in the period. The Statuses document says which statuses and types count. | Submissions |
+| `sub_amount` | Amount requested | Total sponsor costs requested by the proposals counted in the period. | Submissions |
+| `sub_awarded` | Submissions won | Counted submissions whose status says the sponsor said yes. | Submissions |
+| `sub_decided` | Submissions decided | Counted submissions that were won or not won. Withdrawn proposals and others marked "Leave out" are not part of it. | Submissions |
+| `sub_undecided` | Awaiting a decision | Counted submissions with no decision yet. They are left out of the success rate until there is one. | Submissions |
+| `sub_success` | Success rate | Submissions won divided by submissions decided (won or not won). Undecided and withdrawn proposals are left out. | Submissions |
+| `pre_count` | Pre-proposals submitted | Pre-proposals and letters of intent, counted apart from proposals so that nothing is counted twice. | Submissions |
+| `pre_amount` | Pre-proposal amount | Total sponsor costs on pre-proposals. Not part of the amount requested. | Submissions |
+| `sub_days` | Median days to award | Median days from submission to the first award date, for the submission types that the Statuses document includes (usually not supplements). | Submissions |
 | `awd_amount` | Awards received | Total of award increments received in the period. | Awards |
-| `awd_count` | Award increments | Award increments received in the period, not counting no-cost extensions. | Awards |
+| `awd_count` | Award increments | Award increments received in the period. The Statuses document says which award types count (usually not no-cost extensions or corrections). | Awards |
 | `awd_new` | New awards | First increments of new awards. | Awards |
-| `awd_median` | Median award increment | Middle award increment by amount, not counting no-cost extensions. | Awards |
+| `awd_median` | Median award increment | Middle award increment by amount, for the award types that count. | Awards |
 | `exp_total` | Expenditures (direct + indirect) | Spending on sponsored projects, excluding cost share. | Expenditures |
 | `exp_direct` | Direct costs | Direct spending, excluding cost share. | Expenditures |
 | `exp_indirect` | Indirect costs (F&A) | Indirect (F&A) costs, excluding cost share. | Expenditures |
-| `exp_costshare` | Cost share spent | Institutional cost share spent on sponsored projects. | Expenditures |
+| `exp_costshare` | Cost share spent | Institutional cost share spent on sponsored projects. Never part of sponsored spending. | Expenditures |
+| `cs_file` | Cost share from its own file | Cost share spending loaded from the Cost Share file. Included in Cost share spent. | Cost Share |
 | `exp_rate` | Effective indirect rate | Indirect (F&A) costs divided by direct costs, excluding cost share. | Expenditures |
 | `hl_active` | Active awards | Awards whose latest awarded increment ends today or later. | Award Summary |
 | `hl_end30` | Ending in 30 days | Active awards whose latest awarded increment ends within 30 days. | Award Summary |
@@ -204,23 +301,33 @@ The built-in measures:
 | `hl_unspent_n` | Closed awards with unspent budget | Closed awards that left budget unspent. | Award Summary |
 | `hl_budget_closed` | Budget of closed awards | Total budget of awards closed in the financial system. | Award Summary |
 | `hl_unspent_pct` | Unspent as % of budget | Unspent budget divided by the budget of closed awards. | Award Summary |
+| `sl_days` | Median days to finish | Median days from a workflow's first timed status to its last, by the date it finished. Team time and time on hold together. | Finished Times |
+| `sl_team` | Median team days | Median days the clock was running, for workflows finished in the period. Time on hold is left out. | Finished Times |
+| `sl_hold` | Median days on hold | Median days spent waiting on someone else, for workflows finished in the period. | Finished Times |
+| `sl_step` | Median days in a step | Median days a team had a record before passing it on. | Finished Times |
+| `sl_count` | Records finished | Workflows that finished their workflow in the period. | Finished Times |
 | `hl_overspent_n` | Overspent closed awards | Closed awards that spent more than their budget. | Award Summary |
 
-### 8.3 Data Dictionary: columns of each export
+### 9.3 Data Dictionary: columns of each export
 
-One row per column of every dataset. **Your column name** is how your export spells it (several, separated by `|`). **Type** is text, number, money or date. **Calculated** columns have a **Formula template** and are filled in by the Data Hub. **Assistant sees** controls the AI copy. Below the fields are the **Workflows** table (service levels) and **Notes**.
+One row per column of every dataset. **Your column name** is how your export spells it (several, separated by `|`). **Type** is text, number, money, date or datetime. **Calculated** columns have a **Formula template** and are filled in by the Data Hub. **Assistant sees** controls the AI copy. Below the fields are the **Notes**.
 
-### 8.4 Workflows: service levels
+### 9.4 Service levels
 
-The Workflows table on the Data Dictionary lists your proposal-system statuses, which workflow and area each belongs to, whether it is a hold, and an optional target in days. The Portfolio Health page then shows how many records are waiting in each area today and how long they have waited.
+They come from the Workflows tab of your Statuses document and from Status History.
 
-## 9. Adding data
+- **Waiting now:** Portfolio Health shows how many records are in each area today and for how long. An area is a dashboard status; the steps that share one are shown together.
+- **Team time and holds are kept apart.** Targets count only days when the clock is *Running*. Days *On hold* are shown separately, with who they are waiting on.
+- **How long things take:** *Median days to finish* compares initial awards, supplements, continuations and so on, by the date they finished. The time is split into days with the team and days on hold.
+- The times are worked out from the whole history at every refresh. A record that the Data Hub first saw part way through a workflow gets no total for that workflow, because its start is not known.
 
-### 9.1 A column your export has
+## 10. Adding data
+
+### 10.1 A column your export has
 
 On the Data Dictionary, add a row: the **Dataset**, a **Standard field** name of your choosing, the export's header under **Your column name**, and its **Type**. It loads from the next load on, and can be used in Measures filters.
 
-### 9.2 A whole new dataset
+### 10.2 A whole new dataset
 
 For example advance spending accounts, award closeouts or accounts receivable. No code is needed.
 
@@ -242,7 +349,7 @@ The Data Hub then adds a **Receivables** tab, two measures (`x_receivables_count
 
 To add a calculated column (for example days outstanding), add a Data Dictionary row with a **Formula template**, using `[[Column]]` for a column on the same row, for example `=IF([[Invoice Date]]="","",CFG_today-[[Invoice Date]])`. Then use it in a measure filter, such as `Days Outstanding>90`.
 
-### 9.3 A chart of your own
+### 10.3 A chart of your own
 
 On the Charts tab, add a row with a **new Chart ID**:
 
@@ -269,7 +376,7 @@ On the Charts tab, add a row with a **new Chart ID**:
 
 Then **Data Hub › Refresh summaries and checks**.
 
-## 10. Updating the Data Hub
+## 11. Updating the Data Hub
 
 New versions are published on GitHub. **Start Here** says when one is out; **Data Hub › Check for updates** also tells you.
 
@@ -294,7 +401,7 @@ Your data, settings and tabs are not touched. **Data Hub › Undo last update** 
 3. **Deploy › Manage deployments**, edit the dashboard deployment, choose **Version: New version**, and **Deploy**.
 4. Reload the sheet and run **Data Hub › Refresh summaries and checks**.
 
-## 11. Troubleshooting
+## 12. Troubleshooting
 
 | What you see | What to do |
 |---|---|
@@ -308,9 +415,11 @@ Your data, settings and tabs are not touched. **Data Hub › Undo last update** 
 | A colleague can't open the dashboard | The deployment's access must be "Anyone within *your domain*", and they must be signed in with their institution account. |
 | Install update: "Apps Script API is turned off" | Turn it on at script.google.com/home/usersettings, wait a minute, try again; or update manually. |
 | The assistant gives old answers | Check the AI copy's date (GUIDE › About › Made); run Data Hub › Write the AI copy now. |
+| Many submissions stopped counting | Checks › "status or type is not in the Statuses document". A status was renamed or added in your system; add it to the document. |
+| "No Statuses document found" | Put it in the exports folder, with "Statuses" in its name. |
 | A number looks wrong | Download the chart: it holds the formulas and every row behind them. Then check the Checks and Data Quality tabs. |
 
-## 12. Reference
+## 13. Reference
 
 ### The Data Hub menu
 
@@ -323,6 +432,7 @@ Your data, settings and tabs are not touched. **Data Hub › Undo last update** 
 | Resume load | Restarts a load that has stopped moving (it carries on where it was). |
 | Cancel load | Stops the current load and puts the previous data back. |
 | Refresh summaries and checks | Rebuilds the summaries, checks and dashboard tabs without loading files (also writes the AI copy). |
+| Save year-end snapshot… |  |
 | Write the AI copy now | Writes the values-only copy the Data Hub Assistant answers from. |
 | Show technical tabs | Shows the tabs the Data Hub rebuilds by itself (Award Summary, Log, DASH_ tabs and so on). |
 | Hide technical tabs | Hides them again. |
@@ -351,21 +461,23 @@ Your data, settings and tabs are not touched. **Data Hub › Undo last update** 
 | Setting | Default | What it does |
 |---|---|---|
 | Fiscal year starts in | 7 | July (July 1 – June 30), October (October 1 – September 30) or January (January 1 – December 31). |
-| First fiscal year to load | 2021 | Rows from earlier fiscal years are skipped on load. Five years are shown; extra years help comparisons. |
+| First fiscal year to load | Auto | Auto = one year before the years shown, moving on by itself each fiscal year. Or type a year such as 2021. Earlier submissions are skipped. |
 | Fiscal years shown | 5 | The current year and the years before it, oldest first. |
+| As-of date | Today | Today, or a fixed date such as 2026-06-30 to check the Data Hub against a report from that day. Active awards, ending soon, pace and service levels use it. |
+| Load earlier award history | Yes | Yes = awards and expenditures from before the first fiscal year are loaded too, so each award's budget, spending, sponsor and PI are complete. They are never charted by year. |
 
 **Counting rules**
 
 | Setting | Default | What it does |
 |---|---|---|
 | Research program types | Research-Basic, Research-Applied, Research-Development | Program types grouped as Research (the HERD Survey grouping). Separate with commas. |
-| No-cost extension types | No Cost Extension, No-Cost Extension, NCE | Award types that are no-cost extensions. They are left out of counts, medians and size brackets. |
-| New award types | Initial, New | Award types that are the first increment of a new award (for the "New awards" count). |
 | Indirect cost categories | Facilities and Administration, F&A, Indirect Costs | Expenditure categories that are indirect (F&A) costs. Every other category is direct. |
 | Cost share fund text | Cost Share | When projects have no Cost Share column, a fund whose description contains this text is cost share. |
-| Closed project statuses | Closed | Project statuses that mean closed after the final invoice. An award is closed when all its non-cost-share projects are. |
+| Closed project statuses | Closed | Used with a Projects export: project statuses that mean closed after the final invoice. An award is closed when all its non-cost-share projects are. |
 | Canceled project statuses | Cancelled, Canceled | Canceled projects are ignored when deciding whether an award is closed. |
-| Join on base numbers | Yes | Match identifiers on the text before the first "-" or "." (4015732-SP01 matches 4015732). |
+| Parts in a base number | 1 | How many parts of a proposal ID, separated by "-" or ".", make up the number that its supplements and continuations share. 1: 4015732-01 belongs to 4015732 (InfoEd, Kuali). 2: 26-0001-P0001 belongs to 26-0001 (Cayuse). 0: the whole ID. An ID with its own line on the ID List always stays separate. |
+| Characters in a base number | 0 | Only when IDs have no separators: how many characters at the start make up the base number. 0 = use the parts above. |
+| Award numbers can equal proposal IDs | No | Yes when your two systems use the same number for the same award. Used after the ID List, to link spending to awards when there is no Projects export. |
 
 **Portfolio health**
 
@@ -379,7 +491,7 @@ Your data, settings and tabs are not touched. **Data Hub › Undo last update** 
 
 | Setting | Default | What it does |
 |---|---|---|
-| Count business days | No | No = calendar days (default). Yes = weekdays only, skipping the holiday list. |
+| Count business days | No | No = calendar days (default). Yes = weekdays only, skipping the holiday list. Applies to every service level. |
 | Holiday list | (blank) | Dates (yyyy-mm-dd) skipped when counting business days. Separate with commas. |
 | Aging buckets (days) | 15, 30, 60 | Upper limits of the age groups: 0–15, 16–30, 31–60 and over 60 days. |
 
@@ -428,14 +540,14 @@ Your data, settings and tabs are not touched. **Data Hub › Undo last update** 
 - **Cost share spent.** Institutional cost share on sponsored projects, same months each year.
 - **Awards received through the year.** Running total of award dollars from the first month of the fiscal year.
 - **Proposals submitted through the year.** Running count of submissions from the first month of the fiscal year.
-- **Busy months: award increments received each month.** Darker means more award increments. No-cost extensions are not counted.
+- **Busy months: award increments received each month.** Darker means more award increments. The Statuses document says which award types count.
 - **Top 10 sponsors by awards received.** Ranked by the current year. Bars are this year; dots are the same months of earlier years.
 
 **Proposal Submissions**
 
 - **Key figures.** Headline figures with the change on last year.
 - **Submissions by fiscal year.** Count of proposals submitted in the same months of each year.
-- **Success rate by fiscal year submitted.** Share of submissions whose proposal later received an award. Recent years rise as decisions come in.
+- **Success rate by fiscal year submitted.** Won, out of those decided (won or not won). Proposals still awaiting a decision and withdrawn ones are left out.
 - **Submissions by college.** Current year, with dots for the same months of earlier years.
 - **Amount requested by funding source.** Current year, with dots for earlier years.
 - **Proposals submitted through the year.** Running count from the first month of the fiscal year.
@@ -444,10 +556,10 @@ Your data, settings and tabs are not touched. **Data Hub › Undo last update** 
 **Awards Received**
 
 - **Key figures.** Headline figures with the change on last year.
-- **Award dollars by fiscal year and program type.** Research combines Basic, Applied and Development, as in the HERD Survey. No-cost extensions are not counted.
+- **Award dollars by fiscal year and program type.** Research combines Basic, Applied and Development, as in the HERD Survey.
 - **Funding source mix.** Share of award dollars, same months each year.
 - **Awards by college.** Current year, with dots for earlier years. Click a college to focus the page on it.
-- **Award size.** Number of award increments in each size bracket this year. No-cost extensions are not counted.
+- **Award size.** Number of award increments in each size bracket this year, for the award types that count.
 - **Top 10 principal investigators by award dollars.** Ranked by the current year. The PI is the one named on each increment.
 
 **Expenditures**
@@ -471,7 +583,8 @@ Your data, settings and tabs are not touched. **Data Hub › Undo last update** 
 - **Unspent by department (top 10).** Ranked by the current year; dots are earlier years.
 - **Unspent by sponsor (top 10).** Ranked by the current year; dots are earlier years.
 - **Overspent closed awards.** Spending above the awarded budget, all years.
-- **Service levels: items waiting in each area today.** From the daily status report and your Workflows table. Days count from when the item entered the area, holds included.
+- **Service levels: items waiting in each area today.** From Status History and your Workflows. Targets count only the days a team had the item; time on hold is shown apart.
+- **Median days to finish, by type.** From the first workflow status to the last (for example, award received to awarded), for initial awards, supplements, continuations and so on. Builds up from go-live.
 - **Advance spending accounts.** Accounts opened so work can start before the award arrives: how long each has been open and how much has been spent. *(Coming soon until its data is loaded.)*
 - **Award closeouts.** Awards past their end date with final reports and invoices due, by days until due and days overdue. *(Coming soon until its data is loaded.)*
 - **Accounts receivable.** Amounts billed to sponsors and not yet paid, by age: 0–30, 31–60, 61–90 and over 90 days. *(Coming soon until its data is loaded.)*
@@ -486,11 +599,14 @@ Your data, settings and tabs are not touched. **Data Hub › Undo last update** 
 |---|---|---|
 | Start Here | Status, setup checklist, how-tos | No (rebuilt) |
 | Settings | Institution, branding, fiscal year, exports, rules, schedule | Yes |
-| Data Dictionary | Columns of every dataset; Workflows; Notes | Yes |
+| Data Dictionary | Columns of every dataset; Notes | Yes |
 | Measures | Every number's definition | Yes |
 | Charts | Every chart's page, order, title, caption | Yes |
 | Checks | Automatic checks after each load | No |
-| Awards, Submissions, Expenditures, Projects, Org Map, Fund List, Status | Loaded data with calculated columns | Org Map only (or load it) |
+| Awards, Submissions, Expenditures, Cost Share, Projects, ID List, Org Map, Fund List | Loaded data with calculated columns | Org Map only (or load it) |
+| Statuses, Types, Workflows | Your Statuses document as last loaded | No (edit the document) |
+| Status History | Every status with its date | No |
+| Year-End Snapshots | Figures as saved at each year end | No |
 | Data Quality, Award Summary, Monthly Summary, Status Tracking, Finished Times, Log, DASH_ tabs | Technical tabs, rebuilt by the Data Hub | No |
 
 ---

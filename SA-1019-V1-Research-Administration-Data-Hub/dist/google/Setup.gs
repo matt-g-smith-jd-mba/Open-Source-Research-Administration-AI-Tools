@@ -10,7 +10,8 @@
 const SAMPLE = {
   BASE: 'https://raw.githubusercontent.com/matt-g-smith-jd-mba/Open-Source-Research-Administration-AI-Tools/main/SA-1019-V1-Research-Administration-Data-Hub/sample-data/',
   FILES: { awards: 'InfoEd_Awards.csv', submissions: 'InfoEd_Submissions.csv', expenditures: 'Oracle_Expenditures.csv', projects: 'Oracle_Projects.csv',
-    orgmap: 'Org_Map.csv', funds: 'Fund_List.csv', status: 'InfoEd_Status.csv' }
+    orgmap: 'Org_Map.csv', funds: 'Fund_List.csv',
+    statuses: 'Statuses.csv', types: 'Types.csv', wfsteps: 'Workflows.csv', history: 'Status_History.csv', costshare: 'Cost_Share.csv' }
 };
 const STYLE = { HEADER_BG: '#332288', HEADER_FG: '#ffffff', CONFIG_TAB: '#332288', DATA_TAB: '#44AA99', DERIVED_TAB: '#999999', GUIDE_TAB: '#DDCC77' };
 
@@ -38,6 +39,25 @@ function buildTemplate() {
   const res = startLoad_(loadOrder_(), { sources: sources, sample: true, force: true });
   try { alert_(res.message + (res.done ? '' : ' The template is ready when Data Hub › Load status says no load is in progress.')); } catch (e) { /* run from the editor */ }
   return res;
+}
+
+/**
+ * For the template's owner: start the template over in the same Sheet, so its "make a copy" link keeps working.
+ * Run it from the Apps Script editor after replacing the code. It deletes every tab, then builds them again with the
+ * made-up sample data from GitHub. It refuses to run in a workbook that has loaded real data.
+ */
+function rebuildTemplate() {
+  const ss = hub_(), st = ss.getSheetByName('Settings');
+  const row = st ? st.getDataRange().getValues().filter(r => r[0] === 'Sample data loaded')[0] : null;
+  if (st && !(row && /^y/i.test(String(row[1])))) throw new Error('This workbook has loaded real data, so it was not rebuilt. Run this only in the template.');
+  ScriptApp.getProjectTriggers().forEach(t => ScriptApp.deleteTrigger(t));
+  PropertiesService.getScriptProperties().deleteAllProperties();
+  ss.getNamedRanges().forEach(n => n.remove());
+  const old = ss.getSheets();
+  const tmp = ss.insertSheet('Rebuilding ' + Date.now());
+  old.forEach(sh => ss.deleteSheet(sh));
+  tmp.setName('Sheet1'); // buildTabs_ removes it once the real tabs exist
+  return buildTemplate();
 }
 
 /**
@@ -78,10 +98,9 @@ function fillTab_(sh, t, presetIds) {
     }
     case 'Data Dictionary': {
       const fields = Engine.dictionary.templateRows(presetIds);
-      const rows = [[IO.SECTION_FIELDS]].concat(fields).concat([[''], [IO.SECTION_WORKFLOWS]]).concat(Engine.workflows.templateRows())
-        .concat([[''], ['Notes']]).concat([Engine.template.NOTE_HEADERS]).concat(Engine.template.NOTES);
+      const rows = [[IO.SECTION_FIELDS]].concat(fields).concat([[''], ['Notes']]).concat([Engine.template.NOTE_HEADERS]).concat(Engine.template.NOTES);
       writeGrid_(sh, rows);
-      [1, fields.length + 3, fields.length + 3 + Engine.workflows.templateRows().length + 2].forEach(r => {
+      [1, fields.length + 3].forEach(r => {
         sh.getRange(r, 1).setFontWeight('bold').setFontSize(13);
         sh.getRange(r + 1, 1, 1, 12).setBackground(STYLE.HEADER_BG).setFontColor(STYLE.HEADER_FG).setFontWeight('bold');
       });
@@ -99,6 +118,15 @@ function fillTab_(sh, t, presetIds) {
       break;
     case 'Start Here':
       sh.setColumnWidth(1, 900);
+      break;
+    case 'Year-End Snapshots':
+      writeGrid_(sh, [Engine.snapshots.HEADERS]); styleHeader_(sh, Engine.snapshots.HEADERS.length);
+      sh.getRange('A:Z').setNumberFormat('General');
+      sh.setColumnWidth(2, 150); sh.setColumnWidth(4, 260); sh.setColumnWidth(7, 280);
+      break;
+    case 'Org Map Additions':
+      writeGrid_(sh, [Engine.hierarchy.HEAD]); styleHeader_(sh, 4);
+      sh.setColumnWidth(2, 420); sh.setColumnWidth(4, 320);
       break;
     default: {
       const ds = Engine.model.dataset(t.name);
@@ -138,6 +166,7 @@ function refreshStartHere_() {
       branding: !!s.institutionName && s.institutionName !== 'Example University',
       fiscal: !!props.getProperty('SETUP_FISCAL') || !s.sampleData && !!props.getProperty('LAST_LOAD'),
       folder: !!String(s.dataFolder || '').trim(),
+      statuses: !s.sampleData && Math.max(0, values_('Statuses').length - 1) > 0,
       orgMap: Math.max(0, values_('Org Map').length - 1) > 0 && !s.sampleData,
       loaded: !!props.getProperty('LAST_LOAD') && !s.sampleData,
       schedule: triggers.indexOf('dailyLoad') >= 0,
@@ -184,9 +213,10 @@ function setupState() {
     version: Engine.VERSION,
     settings: {
       institutionName: s.institutionName, officeName: s.officeName, contact: s.contact, logoUrl: s.logoUrl, brandColor: s.brandColor, accentColor: s.accentColor,
-      currentYearColor: s.currentYearColor, fyStartMonth: s.fyStartMonth, firstFiscalYear: s.firstFiscalYear, yearsShown: s.yearsShown,
+      currentYearColor: s.currentYearColor, fyStartMonth: s.fyStartMonth, firstFiscalYear: s.firstFiscalYearAuto ? 'Auto' : s.firstFiscalYear, asOf: s.asOf ? Engine.util.iso(s.asOf) : 'Today', yearsShown: s.yearsShown,
       dataFolder: s.dataFolder, refreshHour: s.refreshHour, dashboardUrl: s.dashboardUrl, assistantUrl: s.assistantUrl, sampleData: s.sampleData,
-      datasets: Engine.model.DATASETS.map(d => ({ id: d.id, tab: d.tab, optional: !!d.optional, file: s['file_' + d.id], folder: s['folder_' + d.id], preset: s['preset_' + d.id] }))
+      idParts: s.idParts, idLength: s.idLength, businessDays: s.businessDays, holidays: (s.holidays || []).join(', '), historyFile: s.historyCurrentOnly ? 'Current status only' : 'Full history',
+      datasets: Engine.model.DATASETS.filter(d => !d.from).map(d => ({ id: d.id, tab: d.tab, optional: !!d.optional || !!d.derivable, file: s['file_' + d.id], folder: s['folder_' + d.id], preset: s['preset_' + d.id] }))
     },
     presets: Engine.presets.PRESETS.map(p => ({ id: p.id, dataset: p.dataset, label: p.label })),
     yearColors: Engine.template.yearColors(s.currentYearColor, s.yearsShown || 5),
@@ -228,12 +258,33 @@ function saveSetupSettings(values, datasets) {
   });
   if (values && ('fyStartMonth' in values || 'firstFiscalYear' in values)) PropertiesService.getScriptProperties().setProperty('SETUP_FISCAL', '1');
   const after = readConfig_().settings;
-  const formulaSettings = ['fyStartMonth', 'firstFiscalYear', 'yearsShown'];
+  const formulaSettings = ['fyStartMonth', 'firstFiscalYear', 'yearsShown', 'asOf', 'idParts', 'idLength'];
   if (formulaSettings.some(k => String(before[k]) !== String(after[k]))) rebuildDerived_();
+  if (['businessDays', 'holidays', 'fyStartMonth', 'asOf'].some(k => String(before[k]) !== String(after[k])) && tabRows_('Status History').rows.length) processStatus_(readConfig_());
   if (Number(before.refreshHour) !== Number(after.refreshHour) && ScriptApp.getProjectTriggers().some(t => t.getHandlerFunction() === 'dailyLoad')) setSchedule_(after.refreshHour);
   refreshStartHere_();
   log_('Set up', 'Settings saved: ' + Object.keys(values || {}).concat((datasets || []).map(x => x.id + ' source')).join(', '), 'OK');
   return setupState();
+}
+
+/**
+ * Show how a numbering choice reads this institution's own IDs: each ID with the base number it would share.
+ * Uses the loaded Submissions, or the newest Submissions export when only sample data is loaded.
+ */
+function previewIds(parts, length) {
+  const s = readConfig_().settings, ids = {};
+  let rows = s.sampleData ? { header: [], rows: [] } : tabRows_('Submissions');
+  if (!rows.rows.length && s.dataFolder) {
+    const f = findExport_('submissions', s);
+    if (f) rows = exportRows_('submissions', { id: f.getId(), name: f.getName() }, { cfg: readConfig_(), cache: {} });
+  }
+  const c = rows.header.indexOf('Proposal ID'), rule = { parts: Math.max(0, Math.min(3, Number(parts) || 0)), length: Math.max(0, Number(length) || 0) }, bases = {};
+  rows.rows.forEach(r => { const id = String(r[c] || '').trim(); if (id) ids[id] = Engine.util.baseId(id, rule); });
+  const all = Object.keys(ids);
+  all.forEach(id => { (bases[ids[id]] = bases[ids[id]] || []).push(id); });
+  const shared = Object.keys(bases).filter(b => bases[b].length > 1).sort((a, b) => bases[b].length - bases[a].length);
+  const show = shared.slice(0, 3).reduce((o, b) => o.concat(bases[b].slice(0, 3)), []).concat(all.slice(0, 3));
+  return { total: all.length, bases: Object.keys(bases).length, largest: shared.length ? { base: shared[0], n: bases[shared[0]].length } : null, examples: show.slice(0, 8).map(id => ({ id, base: ids[id] })) };
 }
 
 /** List the exports folder and say which file each dataset would load, with its preset and missing columns. */
@@ -249,24 +300,26 @@ function scanExportsFolder(folder) {
   files.sort((a, b) => b.getLastUpdated() - a.getLastUpdated());
   const list = files.map(f => ({ name: f.getName(), updated: f.getLastUpdated(), file: f, headers: null }));
   // Read the header row of the newest match for each dataset (a few files only).
-  const scan0 = Engine.template.scan(list.map(f => ({ name: f.name, headers: null })), s);
+  const scan0 = Engine.template.scan(list.map(f => ({ name: f.name, updated: f.updated, headers: null })), s);
   scan0.forEach(r => {
     if (!r.file) return;
     const f = list.find(x => x.name === r.file);
-    try { f.headers = headerRow_(f.file); } catch (e) { f.error = e.message; }
+    try { f.headers = headerRow_(f.file, r.dataset, s); } catch (e) { f.error = e.message; }
   });
-  const result = Engine.template.scan(list.map(f => ({ name: f.name, headers: f.headers })), s);
+  const result = Engine.template.scan(list.map(f => ({ name: f.name, updated: f.updated, headers: f.headers })), s);
   return { folderName: DriveApp.getFolderById(id).getName(), files: list.slice(0, 40).map(f => ({ name: f.name, updated: Utilities.formatDate(f.updated, Session.getScriptTimeZone(), 'yyyy-MM-dd HH:mm') })), datasets: result };
 }
 
 /** The first row of an export file (CSV read in part; spreadsheets opened). */
-function headerRow_(file) {
+function headerRow_(file, id, settings) {
   const type = file.getMimeType();
   if (type === MimeType.CSV || /\.csv$/i.test(file.getName()) || type === 'text/plain') {
     const text = file.getBlob().getDataAsString('UTF-8').slice(0, 20000).replace(/^\ufeff/, '');
     return Utilities.parseCsv(text.split(/\r?\n/)[0])[0];
   }
-  return readExport_(file)[0];
+  const rows = readExport_(file, tabFor_(id, settings));
+  const tree = id === 'orgmap' ? Engine.hierarchy.toOrgMap(rows, settings.collegeLevel) : null;
+  return tree ? tree[0] : rows[0];
 }
 
 /** Start the first (or a full) load from the panel. */

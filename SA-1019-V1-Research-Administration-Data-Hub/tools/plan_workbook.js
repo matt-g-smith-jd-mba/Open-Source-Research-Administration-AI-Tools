@@ -18,7 +18,8 @@ const today = E.util.date(opt('--today', '2026-12-24'));
 const parseCsv = require('./csv').parse;
 
 const FILES = { awards: 'InfoEd_Awards.csv', submissions: 'InfoEd_Submissions.csv', expenditures: 'Oracle_Expenditures.csv',
-  projects: 'Oracle_Projects.csv', orgmap: 'Org_Map.csv', funds: 'Fund_List.csv', status: 'InfoEd_Status.csv' };
+  projects: 'Oracle_Projects.csv', orgmap: 'Org_Map.csv', funds: 'Fund_List.csv', statuses: 'Statuses.csv', types: 'Types.csv', wfsteps: 'Workflows.csv',
+  history: 'Status_History.csv', costshare: 'Cost_Share.csv' };
 
 const settings = E.settings.parse([['First fiscal year to load', 2021]]);
 const presetIds = {};
@@ -49,11 +50,13 @@ for (const id of Object.keys(raw)) {
   prepared[id] = p;
   report[id] = { preset: presetIds[id], stats: p.stats, problems: p.problems };
 }
+const st = require('./status_steps')(E, prepared, settings, today);
 
 const dash = [{ id: 'Test', blocks: [
   { id: 'exp_years', type: 'years', measures: ['exp_total', 'exp_direct', 'exp_indirect', 'exp_costshare', 'exp_rate'] },
   { id: 'awd_years', type: 'years', measures: ['awd_amount', 'awd_count', 'awd_new', 'awd_median'] },
-  { id: 'sub_years', type: 'years', measures: ['sub_count', 'sub_amount', 'sub_awarded', 'sub_success', 'sub_days'] },
+  { id: 'sub_years', type: 'years', measures: ['sub_count', 'sub_amount', 'sub_awarded', 'sub_decided', 'sub_undecided', 'sub_success', 'sub_days'] },
+  { id: 'sl_years', type: 'years', measures: ['sl_days', 'sl_team', 'sl_hold', 'sl_count'] },
   { id: 'awd_college', type: 'categories', measure: 'awd_amount', field: 'College Code', values: ['AS', 'EN', 'HS', 'ED', 'BU', 'RS'] },
   { id: 'awd_months', type: 'months', measure: 'awd_amount' },
   { id: 'top_sponsors', type: 'top', measure: 'awd_amount', field: 'Sponsor', n: 10,
@@ -85,6 +88,8 @@ if (args.includes('--pages')) {
   cand['Expenditures|Sponsor'] = cand['Awards|Sponsor'];
   cand['Award Summary|Sponsor'] = cand['Awards|Sponsor'];
   cand['Award Summary|Department Code'] = prepared.orgmap.rows.map(r => r[0]);
+  cand['Finished Times|Type'] = Array.from(new Set(st.times.finished.map(x => x.Type).filter(Boolean))).sort();
+  cand['Finished Times|Team'] = Array.from(new Set(st.times.finished.map(x => x.Team).filter(Boolean))).sort();
   dash.length = 0;
   E.pages.all({}, cand).forEach(p => dash.push(p));
   dash.push({ id: 'ExpDirect', state: { costGroup: 'Direct' }, blocks: E.pages.list(cand).find(p => p.id === 'Expenditures').blocks });
@@ -98,6 +103,7 @@ if (args.includes('--custom') && prepared.x_receivables) {
   dash.push({ id: 'Custom', blocks: hp.blocks.filter(b => /^x_receivables/.test(b.id)) });
 }
 const plan = E.workbook.plan(prepared, config, settings, { platform, today, dash, measures: Object.assign({}, E.measures.defaults(), E.custom.measures()) });
+plan.sheets.push({ name: 'Finished Times', rows: st.finished, hidden: true }, { name: 'Status Tracking', rows: st.tracking, hidden: true });
 const enc = (v) => (v && typeof v === 'object' && typeof v.getTime === 'function') ? { d: E.util.iso(v) } : v;
 const out = {
   report, names: plan.names, dataThrough: plan.dataThrough && E.util.iso(plan.dataThrough), currentFy: plan.currentFy,

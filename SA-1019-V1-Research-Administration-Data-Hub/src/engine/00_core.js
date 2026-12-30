@@ -26,17 +26,32 @@ Engine.util = (function () {
   /** A file name or file-name text for matching: lower case, with spaces, underscores and hyphens treated alike. */
   function nameKey(v) { return text(v).toLowerCase().replace(/[\s_\-]+/g, ' '); }
 
-  /** Parse a number from text such as "$1,234.50", "(200)" or "1.2E+3". Returns null when not a number. */
+  /**
+   * Parse a number from text such as "$1,234.50", "(200)", "$(200.00)", "-$5" or "1.2E+3". Accounting formats write
+   * a credit as "$(4,220.00)" and zero as "$ -". Returns null when it is not a number.
+   */
   function num(v) {
     if (typeof v === 'number') return isFinite(v) ? v : null;
     var s = text(v);
     if (!s) return null;
-    var neg = /^\(.*\)$/.test(s);
+    if (/^-?\s*\$\s*-+$/.test(s)) return 0;
+    var neg = /^[-$\s]*\(.*\)$/.test(s);
     s = s.replace(/[()$,\s]/g, '');
     if (s === '' || s === '-') return null;
     var n = Number(s);
     if (!isFinite(n)) return null;
-    return neg ? -n : n;
+    return neg ? -Math.abs(n) : n;
+  }
+
+  /** A spreadsheet error left in an export by a lookup (#N/A, #REF! and so on). */
+  function isError(v) { return /^#(N\/A|REF!|VALUE!|NAME\?|DIV\/0!|NUM!|NULL!|ERROR!)$/i.test(text(v)); }
+
+  /** The date in a file name ("Awards_06-30-2026.csv", "Awards 2026-06-30.csv"), or null. */
+  function nameDate(name) {
+    var s = text(name), m;
+    if ((m = /(?:^|\D)(20\d{2})[-_. ](\d{1,2})[-_. ](\d{1,2})(?!\d)/.exec(s))) return mk(+m[1], +m[2] - 1, +m[3]);
+    if ((m = /(?:^|\D)(\d{1,2})[-_. ](\d{1,2})[-_. ](20\d{2})(?!\d)/.exec(s))) return mk(+m[3], +m[1] - 1, +m[2]);
+    return null;
   }
 
   /**
@@ -84,18 +99,37 @@ Engine.util = (function () {
     return Math.round((y - x) / 86400000);
   }
 
+  /** A date with its time of day, from a Date, "2026-01-31 14:05", "1/31/2026 2:05 PM" or a spreadsheet serial; or null. */
+  function dateTime(v) {
+    if (Object.prototype.toString.call(v) === '[object Date]') return isNaN(v.getTime()) || v.getFullYear() < 1900 ? null : new Date(v.getTime());
+    var d = date(v);
+    if (!d) return null;
+    var mins = 0, secs = 0;
+    if (typeof v === 'number') { secs = Math.round((v - Math.floor(v)) * 86400); }
+    else {
+      var m = /[T ](\d{1,2}):(\d{2})(?::(\d{2}))?(?:\.\d+)?\s*([AaPp])?/.exec(text(v));
+      if (m) {
+        var h = +m[1];
+        if (m[4]) h = h % 12 + (/p/i.test(m[4]) ? 12 : 0);
+        mins = h * 60 + +m[2]; secs = +(m[3] || 0);
+      }
+    }
+    return new Date(d.getFullYear(), d.getMonth(), d.getDate(), 0, mins, secs);
+  }
+
   /** Business days from a to b, not counting a, counting b; weekends and holidays (yyyy-mm-dd strings) skipped. */
   function businessDaysBetween(a, b, holidays) {
     var set = {};
     (holidays || []).forEach(function (h) { var d = date(h); if (d) set[iso(d)] = true; });
     var sign = 1, from = a, to = b;
     if (daysBetween(a, b) < 0) { sign = -1; from = b; to = a; }
-    var n = 0, d = new Date(from.getFullYear(), from.getMonth(), from.getDate() + 1);
-    while (daysBetween(d, to) >= 0) {
-      var w = d.getDay();
-      if (w !== 0 && w !== 6 && !set[iso(d)]) n++;
-      d = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1);
-    }
+    // Whole weeks have five weekdays; count the days left over, then take off the holidays that fall on weekdays.
+    var total = daysBetween(from, to), n = Math.floor(total / 7) * 5, start = from.getDay();
+    for (var i = 1; i <= total % 7; i++) { var w = (start + i) % 7; if (w !== 0 && w !== 6) n++; }
+    Object.keys(set).forEach(function (k) {
+      var h = date(k), wd = h.getDay();
+      if (wd !== 0 && wd !== 6 && daysBetween(from, h) > 0 && daysBetween(h, to) >= 0) n--;
+    });
     return sign * n;
   }
 
@@ -112,11 +146,19 @@ Engine.util = (function () {
     return a.length % 2 ? a[h] : (a[h - 1] + a[h]) / 2;
   }
 
-  /** The "base" of an identifier: text before the first "-" or "." (4015732-SP01 → 4015732). */
-  function baseId(v) {
-    var s = text(v);
-    var m = /^[^-.]+/.exec(s);
-    return m ? m[0] : s;
+  /**
+   * The base number of an identifier. Systems number their records differently, so Settings says how:
+   *   parts = 1  4015732-SP01 → 4015732 (InfoEd, Kuali); parts = 2  26-0001-P0001 → 26-0001 (Cayuse); parts = 0  the whole ID;
+   *   length > 0 the first characters, whatever they are. Parts are separated by "-" or ".".
+   */
+  var ID_RULE = { parts: 1, length: 0 };
+  function setIdRule(parts, length) { ID_RULE = { parts: Math.max(0, Math.min(3, Math.round(Number(parts)) || 0)), length: Math.max(0, Math.round(Number(length)) || 0) }; }
+  function baseId(v, rule) {
+    var s = text(v), r = rule || ID_RULE;
+    if (r.length > 0) return s.slice(0, r.length);
+    if (!r.parts) return s;
+    for (var i = 0, n = 0; i < s.length; i++) if ((s.charAt(i) === '-' || s.charAt(i) === '.') && ++n === r.parts) return s.slice(0, i) || s;
+    return s;
   }
 
   /** Column letter for a 1-based column number. */
@@ -131,8 +173,14 @@ Engine.util = (function () {
     return /^[A-Za-z_][A-Za-z0-9_]*$/.test(name) ? name : "'" + String(name).replace(/'/g, "''") + "'";
   }
 
+  /** Is a value on a Settings list? A whole entry, or containing an entry of five or more letters (as the ON_LIST formulas do). */
+  function onList(v, list) {
+    var s = text(v).toLowerCase();
+    return !!s && (list || []).some(function (x) { var t = text(x).toLowerCase(); return t && (s === t || (t.length > 4 && s.indexOf(t) >= 0)); });
+  }
+
   function clone(o) { return JSON.parse(JSON.stringify(o)); }
 
-  return { text: text, key: key, nameKey: nameKey, num: num, date: date, daysBetween: daysBetween, businessDaysBetween: businessDaysBetween,
-    iso: iso, median: median, baseId: baseId, colLetter: colLetter, sheetRef: sheetRef, clone: clone };
+  return { text: text, key: key, nameKey: nameKey, num: num, isError: isError, nameDate: nameDate, date: date, dateTime: dateTime, setIdRule: setIdRule, daysBetween: daysBetween, businessDaysBetween: businessDaysBetween,
+    iso: iso, median: median, baseId: baseId, colLetter: colLetter, sheetRef: sheetRef, onList: onList, clone: clone };
 })();

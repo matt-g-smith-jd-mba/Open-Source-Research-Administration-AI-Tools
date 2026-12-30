@@ -19,13 +19,15 @@ Engine.workbook = (function () {
     var lists = [];
     Engine.settings.DEFS.forEach(function (d) {
       var v = settings[d.id];
-      var shown = d.type === 'yesno' ? (v ? 'Yes' : 'No') : d.type === 'list' ? (v || []).join(', ') : v;
+      var shown = d.type === 'yesno' ? (v ? 'Yes' : 'No') : d.type === 'list' ? (v || []).join(', ') : d.type === 'asof' ? (v || 'Today') :
+        d.type === 'firstyear' && settings.firstFiscalYearAuto ? 'Auto' : v;
       rows.push([d.name, shown, d.help, d.group]);
       var r = rows.length;
       if (d.type === 'list') lists.push({ id: d.id, row: r, items: v || [] });
       else names[Engine.formulas.settingName(d.id)] = 'Settings!$B$' + r;
     });
-    rows.push(['Today (used by formulas)', platform === 'values' && today ? today : '=TODAY()', 'Active awards, ending soon and spending pace use this date.', 'Internal']);
+    var asOf = names.CFG_asOf.replace('Settings!', '');
+    rows.push(['Today (used by formulas)', platform === 'values' && today ? today : '=IF(ISNUMBER(' + asOf + '),' + asOf + ',TODAY())', 'Active awards, ending soon and spending pace use this date.', 'Internal']);
     names.CFG_today = 'Settings!$B$' + rows.length;
     // Lists: one column each from F, items in rows 2–41.
     var width = LIST_COL - 1 + lists.length;
@@ -60,6 +62,7 @@ Engine.workbook = (function () {
     tabs['Award Summary'] = Engine.summaries.AWARD_HEADERS;
     tabs['Monthly Summary'] = Engine.summaries.MONTHLY_HEADERS;
     tabs['Data Quality'] = ['Unmapped status', 'Records'];
+    tabs['Finished Times'] = Engine.workflows.FINISHED_HEADERS;
     var L = Engine.formulas.layout(tabs);
 
     M.DATASETS.forEach(function (ds) {
@@ -89,7 +92,7 @@ Engine.workbook = (function () {
 
     // Monthly Summary over the loaded fiscal years.
     var through = opts.dataThrough || null;
-    ['awards', 'submissions', 'expenditures'].forEach(function (id) {
+    ['awards', 'submissions', 'expenditures', 'costshare'].forEach(function (id) {
       if (!prepared[id] || opts.dataThrough) return;
       var d = Engine.load.latestDate(prepared[id], id);
       if (d && (!through || d > through)) through = d;
@@ -100,10 +103,10 @@ Engine.workbook = (function () {
     sheets.push({ name: 'Monthly Summary', rows: Engine.summaries.monthlyRows(years, settings, L), hidden: true, freeze: 1, moneyCols: [6, 7, 8, 9] });
 
     // Data Quality starts with the unmapped-status column (filled by the platform after loading Status).
-    sheets.push({ name: 'Data Quality', rows: [['Statuses missing from the Workflows table', ''], ['Unmapped status', 'Records']], hidden: true });
+    sheets.push({ name: 'Data Quality', rows: [['Statuses not in the Statuses document', ''], ['Unmapped status', 'Records']], hidden: true });
 
     // Checks.
-    var chks = Engine.checks.auto(L, {}, config);
+    var chks = Engine.checks.auto(L, {}, config, settings, opts.snapshots, opts.measures || Engine.measures.defaults(), opts.statusesProblem);
     sheets.push({ name: 'Checks', rows: Engine.checks.rows(chks), freeze: 1 });
 
     // Dashboard formula tabs.

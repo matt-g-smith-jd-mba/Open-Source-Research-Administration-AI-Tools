@@ -47,8 +47,9 @@ def main(plan_path, out):
                     continue
                 cell = ws.cell(row=r, column=c)
                 if isinstance(v, dict) and 'd' in v:
-                    cell.value = dt.datetime.fromisoformat(v['d'])
-                    cell.number_format = 'yyyy-mm-dd'
+                    t = v.get('t') or [0, 0, 0]
+                    cell.value = dt.datetime.fromisoformat(v['d']) + dt.timedelta(hours=t[0], minutes=t[1], seconds=t[2])
+                    cell.number_format = 'yyyy-mm-dd hh:mm' if any(t) else 'yyyy-mm-dd'
                 elif isinstance(v, str) and v.startswith('=') and not text_all and c not in text_cols:
                     cell.value = NEWER.sub(r'_xlfn.\1(', v)
                 else:

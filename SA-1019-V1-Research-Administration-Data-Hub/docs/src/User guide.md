@@ -46,10 +46,13 @@ A department's college is its college **today**. If a department moved, its hist
 
 ### How some numbers are counted
 
-- **Awards received** counts award increments. No-cost extensions are left out of counts and medians.
-- **Expenditures** are direct plus indirect (F&A) costs. Cost share is left out and shown separately.
+- **Awards received** counts award increments. Your institution's Statuses document says which award types count; usually no-cost extensions and corrections do not.
+- **Proposals submitted** counts new, resubmitted and renewal proposals and supplements. Continuations, pre-proposals, no-cost extensions and proposals not yet submitted are left out.
+- **Expenditures** are direct plus indirect (F&A) costs. Cost share is never added to them; it is shown separately.
 - **Effective indirect cost rate** is indirect costs divided by direct costs, for the same rows.
-- **Success rate** is the share of submissions whose proposal later received an award. Recent submissions may still be pending, so the current year's rate rises over time.
+- **Median days to award** covers original proposals only, not supplements.
+- **Success rate** is the proposals won divided by the proposals decided (won or not won). Proposals still awaiting a decision and withdrawn proposals are left out. **Awaiting a decision** shows how many are undecided; for a recent year the rate rests on fewer proposals and will move as decisions come in.
+- **Pre-proposals** have their own count and are not part of proposals submitted.
 - **Pace** on Portfolio Health compares the share of the budget spent with the share of the award's time that has passed.
 
 ## 5. Downloading a chart

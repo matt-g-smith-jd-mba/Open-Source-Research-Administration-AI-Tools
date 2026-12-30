@@ -7,8 +7,9 @@ Sponsor names are real public funding agencies, used only as realistic labels. N
 data is used or needed.
 
 The files have the column names of the InfoEd and Oracle PPM presets, so they load like real exports:
-  InfoEd_Awards.csv, InfoEd_Submissions.csv, InfoEd_Status.csv,
-  Oracle_Expenditures.csv, Oracle_Projects.csv, Org_Map.csv, Fund_List.csv
+  InfoEd_Awards.csv, InfoEd_Submissions.csv, Status_History.csv,
+  Oracle_Expenditures.csv, Cost_Share.csv, Oracle_Projects.csv, Org_Map.csv, Fund_List.csv,
+  Statuses.csv, Types.csv, Workflows.csv (the three tabs of the Statuses document)
 
 Usage:
   python3 tools/make_sample_data.py --out sample-data                 # template size (~20k expenditure rows)
@@ -17,6 +18,7 @@ Usage:
 import argparse
 import csv
 import datetime as dt
+import json
 import os
 import random
 
@@ -71,7 +73,8 @@ SUB_HEADERS = ['Institution Number', 'Current Proposal Status', 'Project Title',
 EXP_HEADERS = ['Project Number', 'Award Number', 'Project Title', 'Expenditure Org Code', 'Fund Code', 'Expenditure Category', 'Period', 'Amount']
 PROJ_HEADERS = ['Proposal Number', 'Award Number', 'Project Number', 'Project Title', 'Project Status', 'Award Department', 'Fund Code',
                 'Project PI Full Name', 'Project Start Date', 'Project Completion Date', 'Project Close Date']
-STATUS_HEADERS = ['Institution Number', 'Current Proposal Status', '', 'Project Title', 'Awarded Increment Award Date']
+HISTORY_HEADERS = ['Proposal ID', 'Action Number', 'Action Type', 'Status', 'Sub-status', 'Status Date', 'Sequence']
+DOC = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'statuses_sample.json')
 
 TOPICS = ['Watershed', 'Soil Carbon', 'Rural Clinic', 'STEM Pathways', 'Battery Materials', 'Wildfire Smoke', 'Early Literacy', 'Sensor Networks',
           'Microbial Ecology', 'Bridge Monitoring', 'Teacher Preparation', 'Youth Mental Health', 'Quantum Devices', 'Snowpack', 'Food Security',
@@ -121,7 +124,31 @@ def main():
         people[code] = [f'{rnd.choice(FIRST)} {rnd.choice(LAST)}' for _ in range(rnd.randint(3, 8))]
     sp_w = [s[2] for s in SPONSORS]
 
-    awards, subs, projects, exp, status = [], [], [], [], []
+    awards, subs, projects, exp, cost_share, history = [], [], [], [], [], []
+    hr = random.Random(a.seed + 1)  # its own stream, so the other files do not change
+
+    def log(pid, num, typ, *steps):
+        for st, sub, day in steps:
+            history.append([pid, num, typ, st, sub, f'{min(day, through).isoformat()} {hr.randint(8, 16):02d}:{hr.randint(0, 59):02d}'])
+
+    def review(pid, num, typ, start, done, first):
+        """The statuses from an award or modification arriving to its being set up."""
+        span = max(4, (done - start).days)
+        cut = sorted(hr.sample(range(1, span), min(3, span - 1)))
+        at = [start + dt.timedelta(days=x) for x in cut]
+        while len(at) < 3:
+            at.append(at[-1] if at else start)
+        if first:
+            log(pid, num, typ, ('Award in Review', 'Grants and Contracts Officer Review', start))
+            if hr.random() < 0.5:
+                log(pid, num, typ, ('Award in Review', hr.choice(['Waiting on Sponsor', 'Waiting on PI']), at[0]), ('Award in Review', 'Grants and Contracts Officer Review', at[1]))
+            log(pid, num, typ, ('Award Setup', '', at[2]))
+        else:
+            log(pid, num, typ, ('Modification in Review', '', start))
+            if hr.random() < 0.3:
+                log(pid, num, typ, ('Modification Hold - Sponsor', '', at[0]), ('Modification in Review', '', at[1]))
+            log(pid, num, typ, ('Modification Setup', '', at[2]))
+        log(pid, num, typ, ('Awarded', '', done))
     next_id = 24000
     next_proj = 4100000
     days_span = (through - first).days
@@ -152,7 +179,10 @@ def main():
         dept_text = f'{dcode} {dname}'
         age = (through - sub_date).days
         awarded = rnd.random() < (0.42 if age > 240 else 0.30 * age / 240)
-        status_text = 'Awarded' if awarded else ('Pending' if age < 200 else rnd.choice(['Not Funded', 'Not Funded', 'Withdrawn']))
+        status_text = 'Awarded' if awarded else ('Submitted to Sponsor' if age < 200 else rnd.choice(['Not Funded', 'Not Funded', 'Withdrawn']))
+        log(pid, '', 'New', ('Proposal in Development', '', sub_date - dt.timedelta(days=hr.randint(10, 60))), ('Ready to Submit', '', sub_date - dt.timedelta(days=hr.randint(1, 5))), ('Submitted to Sponsor', '', sub_date))
+        if status_text in ('Not Funded', 'Withdrawn'):
+            log(pid, '', 'New', (status_text, '', sub_date + dt.timedelta(days=hr.randint(60, 199))))
         subs.append([pid, status_text, title, fsrc, prime, sp, dept_text, pi, ptype, rnd.choice(INSTRUMENTS), rnd.choice(SUB_TYPES),
                      us(sub_date), us(start), us(end), money(req_total)])
         if not awarded or len(award_ids) >= a.awards:
@@ -241,16 +271,19 @@ def main():
                     exp.append([pnum, oracle_award, title, dcode, fund, cat, m.strftime('%b-%y'), money(amt)])
                 if rate and not is_cs:
                     exp.append([pnum, oracle_award, title, dcode, fund, FA, m.strftime('%b-%y'), money(round(direct * rate, 2))])
-        # A few awards in progress for the status report.
-        if not closed and rnd.random() < 0.06:
-            st = rnd.choice(['Award Received', 'Agreement Review in Progress', 'Award Review Hold - Waiting on Sponsor', 'Award Review Hold - Waiting on PI',
-                             'Award Setup in Progress', 'Modification Received', 'Modification Hold', 'No-Cost Extension Requested'])
-            sdate = through - dt.timedelta(days=rnd.randint(1, 90))
-            for k, inc in enumerate(incs):
-                status.append([pid, st, us(sdate), title, us(inc[1])])
-        else:
-            for inc in incs:
-                status.append([pid, 'Closed' if closed else 'Awarded', us(last_end if closed else incs[-1][1]), title, us(inc[1])])
+        # Statuses: each increment is reviewed, set up and awarded; the last one of an open award may still be under way.
+        waiting = not closed and hr.random() < 0.08
+        for k, inc in enumerate(incs):
+            start_rev = max(inc[1] - dt.timedelta(days=hr.randint(8, 45)), sub_date + dt.timedelta(days=2))
+            review(pid, str(k + 1), inc[0], start_rev, max(inc[1], start_rev), k == 0)
+        if waiting:
+            day = max(through - dt.timedelta(days=hr.randint(1, 70)), incs[-1][1] + dt.timedelta(days=1))
+            if day <= through:
+                log(pid, str(len(incs) + 1), hr.choice(['Continuation', 'Supplement', 'No Cost Extension']), hr.choice([('Modification in Review', '', day), ('Modification in Review', 'General Counsel Review', day),
+                    ('Modification Hold - Sponsor', '', day), ('Modification Setup', '', day)]))
+        if closed:
+            end_day = min(last_end + dt.timedelta(days=hr.randint(60, 150)), through)
+            log(pid, '', '', ('Closeout in Progress', '', last_end), ('Closed', '', max(end_day, last_end)))
 
     # Scale expenditure rows toward the target by duplicating with new project numbers if needed (big test builds).
     if len(exp) < a.target_exp and exp:
@@ -278,17 +311,30 @@ def main():
             w.writerow(headers)
             w.writerows(rows)
 
+    # Cost share is its own file: the cost share projects leave the sponsored spending file.
+    cost_share.extend([x for x in exp if x[4] == 'CS100'])
+    exp[:] = [x for x in exp if x[4] != 'CS100']
+    history.sort(key=lambda x: (x[0], x[5]))
+    count = {}
+    for x in history:
+        count[x[0]] = count.get(x[0], 0) + 1
+        x.append(count[x[0]])
+    doc = json.load(open(DOC, encoding='utf-8'))
+
     awards.sort(key=lambda r: (r[0], dt.datetime.strptime(r[11], '%m/%d/%Y')))
     write('InfoEd_Awards.csv', AWARD_HEADERS, awards)
     write('InfoEd_Submissions.csv', SUB_HEADERS, subs)
-    write('InfoEd_Status.csv', STATUS_HEADERS, status)
+    write('Status_History.csv', HISTORY_HEADERS, history)
+    write('Cost_Share.csv', EXP_HEADERS, cost_share)
+    for tab in ('Statuses', 'Types', 'Workflows'):
+        write(tab + '.csv', doc[tab][0], doc[tab][1:])
     write('Oracle_Expenditures.csv', EXP_HEADERS, exp)
     write('Oracle_Projects.csv', PROJ_HEADERS, projects)
     write('Org_Map.csv', ['Department Code', 'Department Name', 'College Code', 'College Name'],
           [[code, name, cc, cn] for cc, cn, ds in COLLEGES for code, name in ds])
     write('Fund_List.csv', ['Fund Code', 'Fund Description'],
           [['FD210', 'Federal Grants'], ['FD220', 'State Grants'], ['FD230', 'Private Grants'], ['FD240', 'Contracts'], ['CS100', 'Cost Share - Institutional Match']])
-    print(f'awards rows {len(awards)} ({len(award_ids)} awards), submissions {len(subs)}, projects {len(projects)}, expenditures {len(exp)}, status {len(status)}')
+    print(f'awards rows {len(awards)} ({len(award_ids)} awards), submissions {len(subs)}, projects {len(projects)}, expenditures {len(exp)}, cost share {len(cost_share)}, statuses {len(history)}')
 
 
 if __name__ == '__main__':

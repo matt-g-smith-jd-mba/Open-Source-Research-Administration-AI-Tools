@@ -64,7 +64,7 @@ Engine.dash = (function () {
       }
     }
     DIMS.forEach(function (d) {
-      if (opts.skipDim === d.id) return;
+      if (opts.skipDim === d.id || opts.noDims) return;
       if (hasField(L, tab, d.field)) out.push([L.range(tab, d.field), '$C$' + d.row]);
     });
     MS.parseFilters(meas.filters).forEach(function (fl) { out.push([L.range(tab, fl.field), MS.criterion(fl)]); });
@@ -90,11 +90,25 @@ Engine.dash = (function () {
     return out;
   }
 
+  /** The same extra conditions, pointed at the same fields of another tab. */
+  function onTab(opts, L, from, to) {
+    if (!opts || !opts.extra) return opts;
+    var fields = L.tabs[from];
+    return Object.assign({}, opts, { extra: opts.extra.map(function (p) {
+      var f = fields.filter(function (x) { return L.range(from, x) === p[0]; })[0];
+      return f && L.has(to, f) ? [L.range(to, f), p[1]] : p;
+    }) });
+  }
+
   /** Formula for one measure value. */
   function cell(meas, all, L, yearCell, opts) {
     var tab = meas.dataset;
     switch (meas.agg) {
-      case 'Sum': return '=' + X.ifs('SUMIFS', L.range(tab, meas.value), pairs(meas, L, yearCell, opts));
+      case 'Sum': {
+        // A second measure is added: cost share from its own file, on top of cost share inside Expenditures.
+        var other = meas.second && all[meas.second], plus = other ? cell(other, all, L, yearCell, onTab(opts, L, tab, other.dataset)).slice(1) : '';
+        return '=' + X.ifs('SUMIFS', L.range(tab, meas.value), pairs(meas, L, yearCell, opts)) + (plus ? '+' + plus : '');
+      }
       case 'Count': {
         var p = pairs(meas, L, yearCell, opts);
         var v = L.range(tab, meas.value);

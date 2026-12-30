@@ -16,6 +16,7 @@ function onOpen() {
     .addItem('Cancel load', 'menuCancelLoad')
     .addSeparator()
     .addItem('Refresh summaries and checks', 'menuRefresh')
+    .addItem('Save year-end snapshot…', 'menuSnapshot')
     .addItem('Write the AI copy now', 'menuWriteAiCopy')
     .addItem('Show technical tabs', 'menuShowTechnical')
     .addItem('Hide technical tabs', 'menuHideTechnical')
@@ -37,7 +38,7 @@ function menuSetup() {
 }
 
 /** Datasets to load, in order: reference lists first, so the transaction tabs' lookups find them. */
-function loadOrder_() { return ['orgmap', 'funds', 'projects', 'awards', 'submissions', 'expenditures', 'status']; }
+function loadOrder_() { return ['idlist', 'orgmap', 'funds', 'statuses', 'types', 'wfsteps', 'projects', 'history', 'awards', 'submissions', 'expenditures', 'costshare']; }
 
 function menuLoadAll() {
   const res = startLoad_(loadOrder_());
@@ -82,6 +83,23 @@ function menuRefresh() {
   alert_(res.done ? 'Summaries, checks and dashboard formulas rebuilt.' : res.message.replace('loading', 'refreshing'));
 }
 
+/** Save a fiscal year's figures as reported. */
+function menuSnapshot() {
+  const ui = SpreadsheetApp.getUi();
+  if (readJob_()) return alert_('A load or refresh is running. Save the snapshot when it finishes.');
+  const s = readConfig_().settings, now = s.asOf || new Date();
+  const last = Engine.fiscal.year(now, s.fyStartMonth) - (s.asOf ? 0 : 1);
+  const r = ui.prompt('Save year-end snapshot', 'Which fiscal year? Save it once the year is final in your financial system, since costs for its last months often post later.\n\nThe pages keep showing live numbers. Checks will show what has changed since the snapshot.\n\nFiscal year (for example ' + last + '):', ui.ButtonSet.OK_CANCEL);
+  if (r.getSelectedButton() !== ui.Button.OK) return;
+  const fy = Number(String(r.getResponseText()).replace(/\D/g, '')) || last;
+  if (fy < 2000 || fy > 2100) return alert_('"' + r.getResponseText() + '" is not a fiscal year.');
+  const had = Engine.snapshots.latest(values_(TAB.SNAPSHOTS))[fy];
+  if (had && ui.alert('Save year-end snapshot', 'FY' + fy + ' already has a snapshot. Save another? The earlier one is kept, and Checks compares with the newest.', ui.ButtonSet.YES_NO) !== ui.Button.YES) return;
+  const n = saveSnapshot_(fy);
+  startLoad_([], { refreshOnly: true });
+  alert_('FY' + fy + ' saved: ' + n + ' figures on the ' + TAB.SNAPSHOTS + ' tab, for the university and each college as organized today.');
+}
+
 const TECHNICAL_TABS = ['Data Quality', 'Log', 'Award Summary', 'Monthly Summary', 'Status Tracking', 'Finished Times'];
 
 function menuShowTechnical() {
@@ -112,6 +130,19 @@ function setSchedule_(hour) {
   ScriptApp.newTrigger('dailyLoad').timeBased().everyDays(1).atHour(Math.max(0, Math.min(23, Math.round(hour)))).create();
 }
 
+/**
+ * What tells a changed export from one already loaded. A Google Sheet filled by IMPORTRANGE changes without its
+ * "last changed" time moving, so a reference list kept as a Google Sheet is compared by its contents.
+ */
+function fileStamp_(id, file, settings) {
+  const ds = Engine.model.dataset(id);
+  if (ds && ds.kind === 'reference' && file.getMimeType() === MimeType.GOOGLE_SHEETS) {
+    const bytes = Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, JSON.stringify(readExport_(file, tabFor_(id, settings))));
+    return file.getId() + '#' + Utilities.base64Encode(bytes);
+  }
+  return file.getId() + '@' + file.getLastUpdated().getTime();
+}
+
 /** The morning run: load every export whose file changed since the last load, then rebuild. */
 function dailyLoad() {
   if (readJob_()) return; // a load is still running
@@ -121,7 +152,7 @@ function dailyLoad() {
   const changed = loadOrder_().filter(id => {
     const f = findExport_(id, cfg.settings);
     if (!f) return false;
-    const stamp = f.getId() + '@' + f.getLastUpdated().getTime();
+    const stamp = fileStamp_(id, f, cfg.settings);
     if (seen[id] === stamp) return false;
     seen[id] = stamp;
     return true;

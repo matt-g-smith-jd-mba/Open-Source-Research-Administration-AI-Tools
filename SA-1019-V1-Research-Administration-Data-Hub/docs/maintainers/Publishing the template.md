@@ -10,12 +10,19 @@ finished template and use Data Hub › Set up.
    `https://raw.githubusercontent.com/matt-g-smith-jd-mba/Open-Source-Research-Administration-AI-Tools/main/SA-1019-V1-Research-Administration-Data-Hub/sample-data/`
 2. Run `npm test` (and `npm run verify` for the full formula check) and make sure both pass.
 
-## Build the template
+## The Statuses template
 
-**Quicker route (no sample download needed):** build the whole workbook locally and upload it:
-`node tools/build.js && node tools/template_plan.js sample-data /tmp/template.json && python3 tools/write_xlsx.py /tmp/template.json template.xlsx`,
-upload `template.xlsx` to Drive and open it as a Google Sheet, then do step 3 below (add the code) and run
-**Data Hub › Refresh summaries and checks** once. Steps 4–5 are then not needed.
+`python3 tools/make_statuses_template.py` writes `templates/Statuses template.xlsx` and the matching rows that the sample data uses. Run it before `make_sample_data.py` if you change the example statuses.
+
+## Update the published template in place (keeps its link)
+
+1. Open the template Sheet, then **Extensions › Apps Script**. Replace the contents of every file with the same-named file
+   from `dist/google/`, and save.
+2. Choose the function **rebuildTemplate** and **Run**. It deletes every tab and builds them again with the sample data from
+   GitHub. It refuses to run in a workbook that has loaded real data.
+3. In the Sheet, wait until **Data Hub › Load status** says no load is in progress, then do the checks in steps 6 and 7 below.
+
+## Build a template from nothing
 
 1. In Google Drive (owner account), create a blank Google Sheet named **Research Administration Data Hub (template)**.
 2. Open **Extensions › Apps Script**. Delete the starter `Code.gs`.
@@ -46,5 +53,5 @@ upload `template.xlsx` to Drive and open it as a Google Sheet, then do step 3 be
 3. Push, then create a GitHub release whose tag is **`data-hub-v<version>`** (for example `data-hub-v1.0.1`). The
    prefix matters: this repository holds several tools, and the Data Hub only looks at releases tagged `data-hub-v…`.
    Attach `data-hub-assistant.zip` (zip `skill/data-hub-assistant`, leaving out the .zip and .skill files inside it), and copy it into that folder as both `data-hub-assistant.zip` and `data-hub-assistant.skill`. The notes should say what changed; institutions
-   install it with **Data Hub › Install update…**, or by hand as the setup guide's section 10 describes.
+   install it with **Data Hub › Install update…**, or by hand as the setup guide's section 11 describes.
 4. Rebuild the template (steps above) so new copies start on the new version.

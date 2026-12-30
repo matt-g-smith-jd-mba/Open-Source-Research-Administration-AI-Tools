@@ -345,9 +345,9 @@
     }
     if (page === 'Submissions') {
       var r = blk(data, 'tiles').rows, n = 0, a = 0;
-      r.forEach(function (x) { if (x[1] === 'sub_count') n = yv(x).reduce(function (s, v) { return s + v; }, 0); if (x[1] === 'sub_awarded') a = yv(x).reduce(function (s, v) { return s + v; }, 0); });
+      r.forEach(function (x) { if (x[1] === 'sub_decided') n = yv(x).reduce(function (s, v) { return s + v; }, 0); if (x[1] === 'sub_awarded') a = yv(x).reduce(function (s, v) { return s + v; }, 0); });
       return count(curOf(data, 'tiles', 'sub_count')) + ' proposals requesting <strong>' + money(curOf(data, 'tiles', 'sub_amount')) + '</strong> in ' + esc(per) + ', ' +
-        ch(curOf(data, 'tiles', 'sub_count'), prevOf(data, 'tiles', 'sub_count')) + ' on last year. Over five years, ' + (n ? pct(a / n, 0) : '—') + ' of submissions led to an award.';
+        ch(curOf(data, 'tiles', 'sub_count'), prevOf(data, 'tiles', 'sub_count')) + ' on last year. Over five years, ' + (n ? pct(a / n, 0) : '—') + ' of decided proposals were won.';
     }
     if (page === 'Awards') {
       return '<strong>' + money(curOf(data, 'tiles', 'awd_amount')) + ' across ' + count(curOf(data, 'tiles', 'awd_count')) + ' award increments</strong> in ' + esc(per) + ' (' +
@@ -390,8 +390,8 @@
       }
       if (id === 'sub_success') {
         var r = blk(data, ch.block).rows, n = 0, a = 0;
-        r.forEach(function (x) { if (x[1] === 'sub_count') n = yv(x).reduce(function (s, v) { return s + v; }, 0); if (x[1] === 'sub_awarded') a = yv(x).reduce(function (s, v) { return s + v; }, 0); });
-        cur = n ? a / n : null; cmp = 'Submitted FY' + (boot.fy - boot.yearsShown + 1) + '–FY' + boot.fy + ', later awarded';
+        r.forEach(function (x) { if (x[1] === 'sub_decided') n = yv(x).reduce(function (s, v) { return s + v; }, 0); if (x[1] === 'sub_awarded') a = yv(x).reduce(function (s, v) { return s + v; }, 0); });
+        cur = n ? a / n : null; cmp = 'Submitted FY' + (boot.fy - boot.yearsShown + 1) + '–FY' + boot.fy + ', won ÷ decided';
       }
       html += '<div class="tile"><div class="lab">' + esc(label) + ' <button type="button" class="info" aria-label="Definition of ' + esc(label) + '" data-tip="' + esc(m.description) + '">i</button></div>' +
         '<div class="val">' + fmt(cur, m.format) + '</div><div class="cmp">' + cmp + '</div></div>';
@@ -682,7 +682,7 @@
   /** Service levels: items waiting in each area today. */
   RENDER.aging = function (ch, data) {
     var a = data.aging || { areas: [] };
-    if (!a.areas || !a.areas.length) return '<div class="empty">' + esc(a.note || 'No workflow areas yet. Fill in the Workflows section of the Data Dictionary and load the Status export.') + '</div>';
+    if (!a.areas || !a.areas.length) return '<div class="empty">' + esc(a.note || 'No workflows yet. Fill in the Workflows tab of your Statuses document.') + '</div>';
     var groups = a.areas[0].groups;
     var h = legend(groups.map(function (g, i) { return { label: g, color: AGE[i] }; })) + '<div class="aging">';
     a.areas.forEach(function (ar) {
@@ -690,8 +690,9 @@
       h += '<div class="area"><div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline"><strong>' + esc(ar.area) + '</strong><span style="font-size:12px;color:#5b5870">' + esc(ar.workflow) + '</span></div>' +
         '<div style="display:flex;align-items:baseline;gap:8px"><span class="n">' + count(ar.count) + '</span><span style="font-size:13px;color:#4b4763">items' + (ar.count ? ' · median ' + count(ar.median) + ' days' : '') + '</span></div>' +
         '<div class="stackbar">' + (ar.count ? ar.byGroup.map(function (v, i) { return v ? '<div data-tip="' + esc(groups[i] + ': ' + v) + '" style="width:' + (v / ar.count * 100) + '%;background:' + AGE[i] + '"></div>' : ''; }).join('') : '') + '</div>' +
-        (st ? '<span class="status" style="color:' + st[1] + '"><i style="background:' + st[0] + '" aria-hidden="true">' + st[2] + '</i>' + esc(ar.status) + '</span>' : '<span style="font-size:12px;color:#5b5870">No target set</span>') +
-        '<div style="font-size:12px;color:#4b4763">' + (ar.target ? 'Target ' + ar.target + ' days · ' + count(ar.over) + ' over' : 'Set a target on the Workflows table') +
+        (st ? '<span class="status" style="color:' + st[1] + '"><i style="background:' + st[0] + '" aria-hidden="true">' + st[2] + '</i>' + esc(ar.status) + '</span>' : ar.statusTimed ? '' : '<span style="font-size:12px;color:#5b5870">No target set</span>') +
+        '<div style="font-size:12px;color:#4b4763">' + (ar.target ? 'Target ' + ar.target + ' days with the team · ' + count(ar.over) + ' over' : ar.statusTimed ? '' : 'Set a target in the Statuses document') +
+        (ar.statusTimed ? (ar.target ? ' · ' : '') + count(ar.statusOver) + ' of ' + count(ar.statusTimed) + ' over their step target' : '') +
         (Object.keys(ar.holds || {}).length ? ' · ' + Object.keys(ar.holds).map(function (k) { return ar.holds[k] + ' ' + esc(k.toLowerCase()); }).join(', ') : '') + '</div></div>';
     });
     h += '</div>';
@@ -703,12 +704,12 @@
     var a = data.aging || { areas: [] };
     if (!a.areas || !a.areas.length) return '<div class="empty">' + esc(a.note || 'No workflow areas yet.') + '</div>';
     var g = a.areas[0].groups;
-    var head = ['Workflow', 'Area', 'Items', 'Median days'].concat(g, ['Target days', 'Over target', 'On hold']);
+    var head = ['Workflow', 'Area', 'Items', 'Median days', 'Median team days'].concat(g, ['Target days', 'Over target', 'Over step target', 'On hold']);
     var t = '<div class="scroll"><table class="t"><thead><tr>' + head.map(function (x) { return '<th scope="col">' + esc(x) + '</th>'; }).join('') + '</tr></thead><tbody>';
     a.areas.forEach(function (ar) {
       var holds = Object.keys(ar.holds || {}).map(function (k) { return ar.holds[k] + ' ' + k.toLowerCase(); }).join(', ');
-      var cells = [esc(ar.workflow), esc(ar.area), count(ar.count), ar.count ? count(ar.median) : '—'].concat(ar.byGroup.map(count),
-        [ar.target ? count(ar.target) : 'Not set', ar.target ? count(ar.over) : '—', esc(holds || 'None')]);
+      var cells = [esc(ar.workflow), esc(ar.area), count(ar.count), ar.count ? count(ar.median) : '—', ar.count ? count(ar.team) : '—'].concat(ar.byGroup.map(count),
+        [ar.target ? count(ar.target) : 'Not set', ar.target ? count(ar.over) : '—', ar.statusTimed ? count(ar.statusOver) + ' of ' + count(ar.statusTimed) : '—', esc(holds || 'None')]);
       t += '<tr>' + cells.map(function (c, i) { return '<td' + (i >= 2 && i < head.length - 1 ? ' class="n"' : '') + '>' + c + '</td>'; }).join('') + '</tr>';
     });
     return t + '</tbody></table></div>';

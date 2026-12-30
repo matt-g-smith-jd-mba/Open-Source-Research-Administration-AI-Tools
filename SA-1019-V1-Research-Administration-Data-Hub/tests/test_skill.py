@@ -59,7 +59,7 @@ class SkillTest(unittest.TestCase):
         self.assertEqual(m('awd_count'), 2)             # the no-cost extension is left out
         self.assertEqual(m('awd_median'), 200)
         self.assertEqual(m('exp_total'), 21)            # cost share left out
-        self.assertEqual(m('exp_costshare'), 20)
+        self.assertEqual(m('exp_costshare'), 27)  # 20 inside Expenditures and 7 from the Cost Share file
         self.assertAlmostEqual(m('exp_rate'), 6 / 15)
         self.assertEqual(m('awd_amount', [('College Code', '=', 'C2')]), 300)
 

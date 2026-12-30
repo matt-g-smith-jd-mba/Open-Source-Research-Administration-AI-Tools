@@ -49,23 +49,23 @@ Engine.pages = (function () {
           { id: 'ov_cs', block: 'tiles', style: 'bars-years', row: 'exp_costshare', title: 'Cost share spent', caption: 'Institutional cost share on sponsored projects, same months each year.', measure: 'exp_costshare' },
           { id: 'ov_awd_progress', block: 'awd_months', style: 'lines-cumulative', title: 'Awards received through the year', caption: 'Running total of award dollars from the first month of the fiscal year.', measure: 'awd_amount', follows: 'No (whole year)' },
           { id: 'ov_sub_progress', block: 'sub_months', style: 'lines-cumulative', title: 'Proposals submitted through the year', caption: 'Running count of submissions from the first month of the fiscal year.', measure: 'sub_count', follows: 'No (whole year)' },
-          { id: 'ov_busy', block: 'busy', style: 'heatmap', title: 'Busy months: award increments received each month', caption: 'Darker means more award increments. No-cost extensions are not counted.', measure: 'awd_count', follows: 'No (whole year)' },
+          { id: 'ov_busy', block: 'busy', style: 'heatmap', title: 'Busy months: award increments received each month', caption: 'Darker means more award increments. The Statuses document says which award types count.', measure: 'awd_count', follows: 'No (whole year)' },
           { id: 'ov_top', block: 'top_sponsors:top', style: 'dot-bars', title: 'Top 10 sponsors by awards received', caption: 'Ranked by the current year. Bars are this year; dots are the same months of earlier years.', measure: 'awd_amount' }
         ]
       },
       {
         id: 'Submissions', title: 'Proposal Submissions',
         blocks: [
-          { id: 'tiles', type: 'years', measures: ['sub_count', 'sub_amount', 'sub_awarded', 'sub_success', 'sub_days'] },
+          { id: 'tiles', type: 'years', measures: ['sub_count', 'sub_amount', 'sub_awarded', 'sub_decided', 'sub_undecided', 'sub_success', 'sub_days', 'pre_count'] },
           { id: 'by_college', type: 'categories', measure: 'sub_count', field: 'College Code', values: vals(c, 'Org Map|College Code') },
           { id: 'by_source', type: 'categories', measure: 'sub_amount', field: 'Funding Source', values: vals(c, 'Submissions|Funding Source') },
           { id: 'sub_months', type: 'months', measure: 'sub_count' },
           { id: 'top_sponsors', type: 'top', measure: 'sub_amount', field: 'Sponsor', candidates: vals(c, 'Submissions|Sponsor'), n: 10 }
         ],
         charts: [
-          { id: 'sb_tiles', block: 'tiles', style: 'tiles', title: 'Key figures', measure: 'sub_count, sub_amount, sub_success, sub_days' },
+          { id: 'sb_tiles', block: 'tiles', style: 'tiles', title: 'Key figures', measure: 'sub_count, sub_amount, sub_success, sub_undecided, sub_days' },
           { id: 'sb_years', block: 'tiles', style: 'bars-years', row: 'sub_count', title: 'Submissions by fiscal year', caption: 'Count of proposals submitted in the same months of each year.', measure: 'sub_count' },
-          { id: 'sb_success', block: 'tiles', style: 'bars-years', row: 'sub_success', title: 'Success rate by fiscal year submitted', caption: 'Share of submissions whose proposal later received an award. Recent years rise as decisions come in.', measure: 'sub_success' },
+          { id: 'sb_success', block: 'tiles', style: 'bars-years', row: 'sub_success', title: 'Success rate by fiscal year submitted', caption: 'Won, out of those decided (won or not won). Proposals still awaiting a decision and withdrawn ones are left out.', measure: 'sub_success' },
           { id: 'sb_college', block: 'by_college', style: 'dot-bars', title: 'Submissions by college', caption: 'Current year, with dots for the same months of earlier years.', measure: 'sub_count' },
           { id: 'sb_source', block: 'by_source', style: 'dot-bars', title: 'Amount requested by funding source', caption: 'Current year, with dots for earlier years.', measure: 'sub_amount' },
           { id: 'sb_progress', block: 'sub_months', style: 'lines-cumulative', title: 'Proposals submitted through the year', caption: 'Running count from the first month of the fiscal year.', measure: 'sub_count', follows: 'No (whole year)' },
@@ -84,10 +84,10 @@ Engine.pages = (function () {
         ],
         charts: [
           { id: 'aw_tiles', block: 'tiles', style: 'tiles', title: 'Key figures', measure: 'awd_amount, awd_count, awd_new, awd_median' },
-          { id: 'aw_type', block: 'by_type', style: 'stack-years', title: 'Award dollars by fiscal year and program type', caption: 'Research combines Basic, Applied and Development, as in the HERD Survey. No-cost extensions are not counted.', measure: 'awd_amount' },
+          { id: 'aw_type', block: 'by_type', style: 'stack-years', title: 'Award dollars by fiscal year and program type', caption: 'Research combines Basic, Applied and Development, as in the HERD Survey.', measure: 'awd_amount' },
           { id: 'aw_source', block: 'by_source', style: 'share-years', title: 'Funding source mix', caption: 'Share of award dollars, same months each year.', measure: 'awd_amount' },
           { id: 'aw_college', block: 'by_college', style: 'dot-bars', title: 'Awards by college', caption: 'Current year, with dots for earlier years. Click a college to focus the page on it.', measure: 'awd_amount' },
-          { id: 'aw_sizes', block: 'sizes', style: 'bars-current', title: 'Award size', caption: 'Number of award increments in each size bracket this year. No-cost extensions are not counted.', measure: 'awd_count' },
+          { id: 'aw_sizes', block: 'sizes', style: 'bars-current', title: 'Award size', caption: 'Number of award increments in each size bracket this year, for the award types that count.', measure: 'awd_count' },
           { id: 'aw_pis', block: 'top_pis:top', style: 'dot-bars', title: 'Top 10 principal investigators by award dollars', caption: 'Ranked by the current year. The PI is the one named on each increment.', measure: 'awd_amount' }
         ]
       },
@@ -125,7 +125,11 @@ Engine.pages = (function () {
           { id: 'under_dept', type: 'top', measure: 'hl_unspent', field: 'Department Code', candidates: vals(c, 'Award Summary|Department Code'), n: 10 },
           { id: 'under_sponsor', type: 'top', measure: 'hl_unspent', field: 'Sponsor', candidates: vals(c, 'Award Summary|Sponsor'), n: 10 },
           { id: 'over_list', type: 'rank', dataset: 'Award Summary', sortField: 'Overspent', filters: 'Financial Status=Closed; Overspent>0',
-            columns: ['Award ID', 'Title', 'PI', 'Sponsor', 'College Code', 'Department Code', 'Latest End', 'Budget', 'Spent', 'Overspent'], n: 15 }
+            columns: ['Award ID', 'Title', 'PI', 'Sponsor', 'College Code', 'Department Code', 'Latest End', 'Budget', 'Spent', 'Overspent'], n: 15 },
+          { id: 'finish', type: 'categories', measure: 'sl_days', field: 'Type', values: vals(c, 'Finished Times|Type') },
+          { id: 'finish_team', type: 'categories', measure: 'sl_team', field: 'Type', values: vals(c, 'Finished Times|Type') },
+          { id: 'finish_hold', type: 'categories', measure: 'sl_hold', field: 'Type', values: vals(c, 'Finished Times|Type') },
+          { id: 'step_team', type: 'categories', measure: 'sl_step', field: 'Team', values: vals(c, 'Finished Times|Team') }
         ],
         charts: [
           { id: 'hl_tiles', block: 'now', style: 'tiles-now', title: 'Today', measure: 'hl_active, hl_end30, hl_end60, hl_end90, hl_behind', follows: 'No (today)' },
@@ -137,7 +141,8 @@ Engine.pages = (function () {
           { id: 'hl_under_dept', block: 'under_dept:top', style: 'dot-bars', title: 'Unspent by department (top 10)', caption: 'Ranked by the current year; dots are earlier years.', measure: 'hl_unspent' },
           { id: 'hl_under_sponsor', block: 'under_sponsor:top', style: 'dot-bars', title: 'Unspent by sponsor (top 10)', caption: 'Ranked by the current year; dots are earlier years.', measure: 'hl_unspent' },
           { id: 'hl_over', block: 'over_list', style: 'table', title: 'Overspent closed awards', caption: 'Spending above the awarded budget, all years.', measure: 'Award Summary' },
-          { id: 'hl_sla', block: '', style: 'aging', title: 'Service levels: items waiting in each area today', caption: 'From the daily status report and your Workflows table. Days count from when the item entered the area, holds included.', measure: 'Status Tracking', follows: 'No (today)', needs: ['Status Tracking'] },
+          { id: 'hl_sla', block: '', style: 'aging', title: 'Service levels: items waiting in each area today', caption: 'From Status History and your Workflows. Targets count only the days a team had the item; time on hold is shown apart.', measure: 'Status Tracking', follows: 'No (today)', needs: ['Status Tracking'] },
+          { id: 'hl_finish', block: 'finish', style: 'dot-bars', title: 'Median days to finish, by type', caption: 'From the first workflow status to the last (for example, award received to awarded), for initial awards, supplements, continuations and so on. Builds up from go-live.', measure: 'sl_days', needs: ['Finished Times'] },
           // Placeholders: shown as "Coming soon" until their exports are part of the Data Hub.
           { id: 'hl_advance', block: '', style: 'coming-soon', title: 'Advance spending accounts', caption: 'Accounts opened so work can start before the award arrives: how long each has been open and how much has been spent.', needs: ['Advance Accounts'] },
           { id: 'hl_closeout', block: '', style: 'coming-soon', title: 'Award closeouts', caption: 'Awards past their end date with final reports and invoices due, by days until due and days overdue.', needs: ['Closeouts'] },
