@@ -41,24 +41,24 @@ You need:
 
 **What each export should include**
 
-- **Submissions:** every submission from July 1 (or your fiscal year's first day) five years before the current fiscal year.
-- **Awards:** every award increment, with no date limit, so each award's budget is complete.
-- **Expenditures:** for any award with spending in those years, all of its transactions, however old.
-- **Co-principal investigators (optional):** one column in Submissions and Awards, with the names separated by semicolons or line breaks. Commas don't separate names, because a name can hold one. The dashboard doesn't use it; the assistant uses it to answer questions such as "Which projects is this person on?"
-- **Status History:** every record that is in Awards or Submissions, with all of its statuses. See `templates/Status History_MM-DD-YYYY.csv` for the columns.
-- **Cost Share:** only cost share spending, and leave it out of Expenditures. Checks warns if it is in both.
+- **Submissions:** every proposal submission for the current fiscal year to date plus the preceding five full fiscal years.
+- **Awards:** every award increment for the current fiscal year to date plus the preceding five full fiscal years.
+- **Expenditures:** all expenditures for the current fiscal year to date plus the preceding five full fiscal years.
+- **Co-principal investigators (optional):** one column in Submissions and Awards, with the names separated by semicolons or line breaks. Commas don't separate names because a name can hold one. The dashboard doesn't use it, but the assistant uses it to answer questions such as "Which projects is this person on?"
+- **Status History:** every record that is in Submissions and Awards with **ALL** of its statuses. See `templates/Status History_MM-DD-YYYY.csv` for the columns.
+- **Cost Share:** only cost share spending, and leave it out of main Expenditures file. Checks warns if it is in both.
 - Send a full replacement each time. Keep no-cost extensions, corrections, credits and $0 rows; the Data Hub decides what counts. Amounts such as `$(4,220.00)` are read as credits.
 
-The dashboard still charts only the fiscal years shown. Turn off **Settings › Load earlier award history** to skip the older rows.
+**Dashboard ownership and sharing**
 
 - **A decision about who owns it.** The dashboard runs as the person who publishes it, and the morning refresh runs as the person who turns it on. Use an account that won't leave, or a shared drive that your office controls. If the owner leaves, someone else must republish the dashboard and turn the schedule back on.
 - **Your institution's data rules.** The workbook holds record-level data. Share it only with the people who maintain it. The dashboard and the AI copy are what everyone else uses.
 
 ## 3. Get your copy
 
-1. Open the template link from the GitHub page (it ends in `/copy`) and choose **Make a copy**. Put it in the Drive folder or shared drive your office controls.
-2. Give it a name, for example "Research Administration Data Hub".
-3. Open **File › Settings** and set the **time zone** to your own (for Boise, Mountain Time). Dates and the morning refresh use it.
+1. Open the [**Data Hub link**](https://docs.google.com/spreadsheets/d/1fcQ1U1FTSqX-vVAnOsFuE8KzQepqOtb730hjog9PJfo/copy) and choose **Make a copy**. Put it in the Drive folder or shared drive your office controls.
+2. Give it a name, for example "Research Administration Data Hub."
+3. Open **File › Settings** and set the **time zone** to your own (for example Boise, Mountain Time). Dates and the morning refresh use it.
 4. Reload the page. A **Data Hub** menu appears to the right of Help. If it doesn't, wait a few seconds and reload again.
 
 The copy holds made-up sample data for "Example University", so every page works before you load anything. Your first real load replaces it.
