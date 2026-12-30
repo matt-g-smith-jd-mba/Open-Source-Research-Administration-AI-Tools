@@ -2,6 +2,16 @@
 
 Version 1.0.0. For anyone who uses the dashboard or the Data Hub Assistant. You don't need access to the workbook itself.
 
+## Contents
+
+1. **[Opening the dashboard](#1-opening-the-dashboard)**
+2. **[The pages](#2-the-pages)**
+3. **[Filters](#3-filters)**
+4. **[Reading the charts](#4-reading-the-charts)**<br>[How some numbers are counted](#how-some-numbers-are-counted)
+5. **[Downloading a chart](#5-downloading-a-chart)**
+6. **[Asking the Data Hub Assistant](#6-asking-the-data-hub-assistant)**
+7. **[Common questions](#7-common-questions)**
+
 ---
 
 ## 1. Opening the dashboard
@@ -171,3 +181,4 @@ What the assistant can't do:
 ---
 
 MIT license. Copyright © 2026 Smith-Atlas LLC.
+
