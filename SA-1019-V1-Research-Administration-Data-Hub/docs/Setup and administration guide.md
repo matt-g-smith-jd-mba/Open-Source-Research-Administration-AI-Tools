@@ -10,7 +10,7 @@ People who only use the dashboard or the assistant need the [**User Guide**](htt
 
 The Data Hub is a Google Sheet with code inside it. Each morning it:
 
-1. finds your newest files in a Google Drive folder: awards, submissions and status history from your proposal system; expenditures from your financial system; your list of departments; and your Statuses document, which says what counts;
+1. finds your newest files in a Google Drive folder: awards, submissions, and status history from your proposal system; expenditures from your financial system; your list of departments; and your Statuses document, which says what counts;
 2. loads them into its tabs, adds calculated columns (fiscal year, college, award key and so on) and checks them;
 3. rebuilds the formula tabs that feed the **dashboard**, a web page your colleagues open from a link;
 4. writes the **AI copy**, a values-only Google Sheet that the **Data Hub Assistant** answers questions from.
@@ -21,19 +21,19 @@ Every number on the dashboard is a formula in the workbook. Any chart can be dow
 
 You need:
 
-- **A Google Workspace account** at your institution (for example a boisestate.edu account). The dashboard is shared within your domain.
-- **Exports that land in one Drive folder.** These can be scheduled reports emailed or saved to Drive, or files you drop in by hand. A file can be CSV, Excel or a Google Sheet; a large CSV can be zipped. The Data Hub reads the newest file whose name contains a word you choose, such as "Award". Put the run date in the name, such as `Awards_06-30-2026.csv`: the latest date in the name is the newest file. Without one, the file changed last is the newest.
+- **A Google Workspace account** at your institution. The dashboard is shared within your domain.
+- **Exports that land in one Drive folder.** These can be scheduled reports emailed or saved to Drive, or files you drop in by hand. A file can be CSV, Excel, or a Google Sheet; a large CSV can be zipped. The Data Hub reads the newest file whose name contains a word you choose, such as "Award". Put the run date in the name, such as `Awards_06-30-2026.csv`: the latest date in the name is the newest file. Without one, the file changed last is the newest.
 
 | Export | From | Needed? |
 |---|---|---|
 | Awards (one row per award increment) | Proposal system (for example InfoEd) | Yes |
 | Submissions (one row per proposal submission) | Proposal system | Yes |
-| Projects (one row per project, with its award) | Financial system (for example Oracle PPM) | Optional: without it, projects are worked out from Expenditures, Awards and the ID List |
-| ID List (proposal ID, award number) | You, once | Optional: links the two systems when neither export carries the other's number |
+| Projects (one row per project, with its award) | Financial system (for example Oracle PPM) | Optional: without it, projects are worked out from Expenditures, Awards, and the ID List |
+| ID List (proposal ID, award number) | Proposal system | Recommended: links the proposal system and the financial system when neither export carries the other's number |
 | Expenditures (project × cost category × month) | Financial system | Yes |
-| Org Map (department code, name, college code, name) | You, once; update it when departments change. An indented department hierarchy also works | Yes |
+| Org Map (department code, name, college or division code, name) | You, once; update it when colleges/divisions and/or departments change. An indented department hierarchy also works | Yes |
 | Fund List (fund code and description) | Financial system | Optional: tells which projects are cost share |
-| Statuses (one spreadsheet with the tabs Statuses, Types and Workflows) | You. Start from `templates/Statuses template.xlsx` | **Yes: it decides what counts** |
+| Statuses (one spreadsheet with the tabs Statuses, Types and Workflows) | You. Start from `templates/Statuses template.xlsx`. Update as they change over time. | **Yes: it decides what counts** |
 | Status History (every status each record has had, with dates) | Proposal system | Recommended. Without it, the Data Hub starts its own from the current statuses |
 | Cost Share (same columns as Expenditures) | Financial system | Optional: cost share spending, kept apart from sponsored spending |
 
