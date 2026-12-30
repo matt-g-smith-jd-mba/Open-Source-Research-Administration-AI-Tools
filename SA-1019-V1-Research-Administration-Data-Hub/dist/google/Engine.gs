@@ -21,6 +21,16 @@ Engine.util = (function () {
     return String(v).replace(/\u00a0/g, ' ').trim();
   }
 
+  /** Several people in one cell, one per line or separated by semicolons, as "Name; Name" (each once). A comma can be part of a name. */
+  function names(v) {
+    var seen = {};
+    return String(v === null || v === undefined ? '' : v).split(/[\r\n;|]+/).map(function (x) { return text(x).replace(/\s+/g, ' '); }).filter(function (x) {
+      var k = x.toLowerCase();
+      if (!x || seen[k]) return false;
+      return (seen[k] = true);
+    }).join('; ');
+  }
+
   /** Normalise a header or name for matching: lower case, single spaces, no punctuation differences. */
   function key(v) {
     return text(v).toLowerCase().replace(/[\s_]+/g, ' ').replace(/[^\w ]+/g, '').trim();
@@ -184,7 +194,7 @@ Engine.util = (function () {
 
   function clone(o) { return JSON.parse(JSON.stringify(o)); }
 
-  return { text: text, key: key, nameKey: nameKey, num: num, isError: isError, nameDate: nameDate, date: date, dateTime: dateTime, setIdRule: setIdRule, daysBetween: daysBetween, businessDaysBetween: businessDaysBetween,
+  return { text: text, names: names, key: key, nameKey: nameKey, num: num, isError: isError, nameDate: nameDate, date: date, dateTime: dateTime, setIdRule: setIdRule, daysBetween: daysBetween, businessDaysBetween: businessDaysBetween,
     iso: iso, median: median, baseId: baseId, colLetter: colLetter, sheetRef: sheetRef, onList: onList, clone: clone };
 })();
 
@@ -653,6 +663,7 @@ Engine.model = (function () {
       f('Funding Source', 'text', { d: 'Federal, federal flow-through, state, private and so on.' }),
       f('Department', 'text', { req: true, d: 'Lead department as exported (code, name, or "code name").', joins: 'Org Map' }),
       f('PI', 'text', { d: 'Principal investigator on this increment. Can change over time; pages use the latest increment.' }),
+      f('Co-PIs', 'text', { d: 'Optional. Co-principal investigators, separated by semicolons or line breaks. Not used on the dashboard; the assistant uses it to connect people to projects.' }),
       f('Program Type', 'text', { d: 'Research-Basic, Research-Applied, Research-Development, Instruction, Other Sponsored Activities and so on.' }),
       f('Instrument Type', 'text', { d: 'Grant, contract, cooperative agreement and so on.' }),
       f('Award Type', 'text', { d: 'The increment type: initial, continuation, supplement, no-cost extension and so on.' }),
@@ -685,6 +696,7 @@ Engine.model = (function () {
       f('Funding Source', 'text', {}),
       f('Department', 'text', { req: true, joins: 'Org Map' }),
       f('PI', 'text', {}),
+      f('Co-PIs', 'text', { d: 'Optional. Co-principal investigators, separated by semicolons or line breaks. Used by the assistant only.' }),
       f('Program Type', 'text', {}),
       f('Instrument Type', 'text', {}),
       f('Submission Type', 'text', { d: 'New, resubmission, renewal, supplement and so on.' }),
@@ -878,6 +890,7 @@ Engine.presets = (function () {
         'Funding Source': ['Funding Source', 'Sponsor Type'],
         'Department': ['Associated Department - Proposal Primary', 'Department', 'Lead Department'],
         'PI': ['Contact PI Full Name (PT Awarded)', 'PI Full Name', 'PI Name', 'Principal Investigator'],
+        'Co-PIs': ['Co-Principal Investigators', 'Co-Principal Investigator', 'Co-PIs', 'Co-PI', 'Co-PI Full Name', 'Co-Investigators', 'Co-Investigator'],
         'Program Type': ['Program Type'],
         'Instrument Type': ['Instrument Type', 'Contract Type'],
         'Award Type': ['Award Increment Award Type', 'Award Type'],
@@ -900,6 +913,7 @@ Engine.presets = (function () {
         'Funding Source': ['Funding Source', 'Sponsor Type'],
         'Department': ['Associated Department - Proposal Primary', 'Department', 'Lead Department'],
         'PI': ['PI Full Name', 'PI Name', 'Principal Investigator'],
+        'Co-PIs': ['Co-Principal Investigators', 'Co-Principal Investigator', 'Co-PIs', 'Co-PI', 'Co-PI Full Name', 'Co-Investigators', 'Co-Investigator'],
         'Program Type': ['Program Type'],
         'Instrument Type': ['Instrument Type'],
         'Submission Type': ['Submission Type', 'Proposal Type'],
@@ -1418,7 +1432,7 @@ Engine.load = (function () {
           v = U.num(raw);
           if (v === null) { if (U.text(raw) !== '') { stats.badNumber++; bad.number[fd.name] = (bad.number[fd.name] || 0) + 1; } v = fd.name === 'Amount' ? 0 : ''; }
         } else {
-          v = U.text(raw);
+          v = fd.name === 'Co-PIs' ? U.names(raw) : U.text(raw);
         }
         o[j] = v;
         if (dateField && fd.name === dateField && v instanceof Date) {
@@ -2812,6 +2826,7 @@ Engine.aicopy = (function () {
     { name: 'Prime Sponsor', src: { Awards: 'Prime Sponsor', Submissions: 'Prime Sponsor' }, d: 'Originating sponsor of a flow-through.' },
     { name: 'Funding Source', src: { Awards: 'Funding Source', Submissions: 'Funding Source', Expenditures: 'Funding Source' }, d: 'Federal, state, private and so on.' },
     { name: 'PI', src: { Awards: 'PI', Submissions: 'PI', Expenditures: 'PI' }, d: 'Principal investigator (for spending, from the award\'s latest increment).' },
+    { name: 'Co-PIs', src: { Awards: 'Co-PIs', Submissions: 'Co-PIs' }, d: 'Co-principal investigators, separated by "; " (for spending, from the award\'s latest increment). Every amount is the whole project\'s, not one person\'s share.' },
     { name: 'Program Type', src: { Awards: 'Program Type', Submissions: 'Program Type' }, d: 'As exported.' },
     { name: 'Research Group', src: { Awards: 'Research Group', Submissions: 'Research Group', Expenditures: 'Research Group' }, d: 'Research (basic + applied + development), or the program type.' },
     { name: 'Instrument Type', src: { Awards: 'Instrument Type', Submissions: 'Instrument Type' }, d: 'Grant, contract, cooperative agreement and so on.' },
@@ -2883,6 +2898,17 @@ Engine.aicopy = (function () {
         if (o('Department Code') >= 0) dept[U.text(r[o('Department Code')])] = U.text(r[o('Department Name')]);
       });
     }
+    // Spending gets its co-PIs from the award's latest increment, as it does its PI.
+    var coPis = {};
+    (function (aw) {
+      if (aw.length < 2) return;
+      var a = idx(aw[0]), ik = a('Proposal Key'), ic = a('Co-PIs'), id = a('Award Date');
+      if (ik < 0 || ic < 0 || vis.byCol['Co-PIs'].Awards) return;
+      aw.slice(1).forEach(function (r) {
+        var k = U.text(r[ik]), d = U.date(r[id]), t = d ? d.getTime() : 0;
+        if (k && (!coPis[k] || t >= coPis[k].t)) coPis[k] = { t: t, v: U.text(r[ic]) };
+      });
+    })((input.tabs && input.tabs.Awards) || []);
     var rows = [], counts = { expenditureSource: 0 };
     TABS.forEach(function (t) {
       var v = (input.tabs && input.tabs[t]) || [];
@@ -2903,6 +2929,7 @@ Engine.aicopy = (function () {
           var code = U.text(get(r, COLUMNS[NAMES.indexOf(col.via)]));
           return (col.name === 'College Name' ? college : dept)[code] || '';
         }
+        if (col.name === 'Co-PIs' && t === 'Expenditures') return (coPis[U.text(r[c('Proposal Key')])] || { v: '' }).v;
         if (!col.src || !col.src[t] || vis.byCol[col.name][t]) return '';
         var i = c(col.src[t]);
         return i < 0 ? '' : r[i];
@@ -3592,6 +3619,7 @@ Engine.template = (function () {
     ['Pre-proposals', 'Counted apart from proposals, so a pre-proposal and its full proposal are never counted as two proposals.', 'Submissions'],
     ['Days to award', 'The submission types the Types tab includes. Supplements often come after the first award, which would give negative days.', 'Submissions'],
     ['Submission PI', 'Submissions keep the PI on the proposal record. Awards and spending use the award\'s current PI.', 'All'],
+    ['Co-PIs', 'Counts and dollars follow the lead PI on the dashboard. When the assistant lists a co-PI\'s projects, each amount is the whole project\'s, so totals for different people overlap and must not be added together.', 'All'],
     ['Research', 'Research combines Research-Basic, Research-Applied and Research-Development, as the HERD Survey does.', 'All'],
     ['Cost share', 'Cost share is never added to sponsored spending. It is shown separately on the Executive Overview, from the Cost Share file (or from cost share projects in Expenditures).', 'Expenditures'],
     ['Indirect costs', 'Indirect = the F&A categories on Settings. Direct = every other category. Effective rate = indirect ÷ direct, excluding cost share.', 'Expenditures'],

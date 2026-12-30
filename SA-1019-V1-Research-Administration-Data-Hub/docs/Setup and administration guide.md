@@ -44,6 +44,7 @@ You need:
 - **Submissions:** every submission from July 1 (or your fiscal year's first day) five years before the current fiscal year.
 - **Awards:** every award increment, with no date limit, so each award's budget is complete.
 - **Expenditures:** for any award with spending in those years, all of its transactions, however old.
+- **Co-principal investigators (optional):** one column in Submissions and Awards, with the names separated by semicolons or line breaks. Commas don't separate names, because a name can hold one. The dashboard doesn't use it; the assistant uses it to answer questions such as "Which projects is this person on?"
 - **Status History:** every record that is in Awards or Submissions, with all of its statuses. See `templates/Status History_MM-DD-YYYY.csv` for the columns.
 - **Cost Share:** only cost share spending, and leave it out of Expenditures. Checks warns if it is in both.
 - Send a full replacement each time. Keep no-cost extensions, corrections, credits and $0 rows; the Data Hub decides what counts. Amounts such as `$(4,220.00)` are read as credits.
@@ -124,6 +125,8 @@ Before this step, fill in your Statuses document (section 5) and put it in the e
 ### Step 5: Org Map
 
 The Org Map lists every department code and name with its college code and name. Pages roll up by college through it. Load it like the other exports (a file whose name contains "Org Map", with the columns Department Code, Department Name, College Code, College Name), or type it straight into the Org Map tab. After the first load, the Data Quality tab lists any department in your exports that is missing from the Org Map. When a department moves college, change it here; history follows the department's college *today*.
+
+**No departments in your exports?** List each college as its own department on the Org Map, and put the college in the export's department column. Every record needs a department or college code or name that is on the Org Map; Checks counts the ones that aren't.
 
 **A department hierarchy** works too: a spreadsheet with one column per level and the description in the last column. On Settings, **Org Map tab** names the tab to read (default *Department*), and **College level in the hierarchy** says which level is the college or division, counting the top as 1 (default 4). The file can be a Google Sheet filled by IMPORTRANGE; the morning refresh notices when its contents change.
 
@@ -218,7 +221,7 @@ The pages always show live numbers, so a correction in a source system changes p
 The assistant answers questions in plain English from the AI copy, and attaches a workbook to every answer showing how each number was worked out.
 
 1. **The AI copy.** It is written after each load, next to the workbook, as "*Workbook name* (AI copy)". Its link is on **Settings › AI copy file**. To write it now: **Data Hub › Write the AI copy now**.
-2. **Choose what the assistant can see.** On the Data Dictionary, set **Assistant sees** to **No** for any field to keep out, for example PI. The next AI copy leaves it blank.
+2. **Choose what the assistant can see.** On the Data Dictionary, set **Assistant sees** to **No** for any field to keep out, for example PI or Co-PIs. The next AI copy leaves it blank.
 3. **In Claude:** open **Plugins**, choose **Add › Upload plugin**, and upload `data-hub-assistant.zip` from the release. On Team and Enterprise plans an owner may need to allow plugins and skills.
 4. **Connect Google Drive** in Claude, with an account that can open the AI copy.
 5. **Make a project** named "Data Hub Assistant" with these instructions:

@@ -12,7 +12,7 @@ The files have the column names of the InfoEd and Oracle PPM presets, so they lo
   Statuses.csv, Types.csv, Workflows.csv (the three tabs of the Statuses document)
 
 Usage:
-  python3 tools/make_sample_data.py --out sample-data                 # template size (~20k expenditure rows)
+  python3 tools/make_sample_data.py --out sample-data --awards 250    # template size (~30k expenditure rows)
   python3 tools/make_sample_data.py --out /tmp/big --awards 1700 --target-exp 160000   # test-build size
 """
 import argparse
@@ -63,11 +63,11 @@ INSTRUMENTS = ['Grant', 'Grant', 'Grant', 'Contract', 'Cooperative Agreement']
 SUB_TYPES = ['New', 'New', 'Resubmission', 'Renewal', 'Supplement']
 
 AWARD_HEADERS = ['Institution Number', 'Current Proposal Status', 'Project Title', 'Funding Source', 'Originating Sponsor/Scheme Name',
-                 'Sponsor/Scheme Name', 'Associated Department - Proposal Primary', 'PI Full Name', 'Program Type', 'Instrument Type',
+                 'Sponsor/Scheme Name', 'Associated Department - Proposal Primary', 'PI Full Name', 'Co-Principal Investigators', 'Program Type', 'Instrument Type',
                  'Award Increment Award Type', 'Awarded Increment Award Date', 'Award Increment Start Date', 'Award Increment End Date',
                  'Award Increment Total Sponsor Costs']
 SUB_HEADERS = ['Institution Number', 'Current Proposal Status', 'Project Title', 'Funding Source', 'Originating Sponsor/Scheme Name',
-               'Sponsor/Scheme Name', 'Associated Department - Proposal Primary', 'PI Full Name', 'Program Type', 'Instrument Type',
+               'Sponsor/Scheme Name', 'Associated Department - Proposal Primary', 'PI Full Name', 'Co-Principal Investigators', 'Program Type', 'Instrument Type',
                'Submission Type', 'Requested Increment Processed Date', 'Requested Increment Period Start Date',
                'Requested Increment Period End Date', 'Requested Increment Total Sponsor Costs']
 EXP_HEADERS = ['Project Number', 'Award Number', 'Project Title', 'Expenditure Org Code', 'Fund Code', 'Expenditure Category', 'Period', 'Amount']
@@ -125,6 +125,7 @@ def main():
     sp_w = [s[2] for s in SPONSORS]
 
     awards, subs, projects, exp, cost_share, history = [], [], [], [], [], []
+    cr = random.Random(a.seed + 2)  # co-PIs
     hr = random.Random(a.seed + 1)  # its own stream, so the other files do not change
 
     def log(pid, num, typ, *steps):
@@ -169,6 +170,8 @@ def main():
         prime = rnd.choice(PRIMES) if fsrc == 'Federal Flow-Through' else sp
         dcode, dname, cc = rnd.choices(depts, weights=dept_w)[0]
         pi = rnd.choice(people[dcode])
+        others = sorted({x for p in people.values() for x in p} - {pi})
+        co_pis = '; '.join(cr.sample(others, cr.choice([0, 0, 0, 1, 1, 2, 3])))
         ptype = rnd.choice(ptypes)
         title = f'{rnd.choice(TOPICS)} {rnd.choice(KINDS)}'
         years = rnd.choice([1, 1, 2, 3, 3, 4, 5])
@@ -183,7 +186,7 @@ def main():
         log(pid, '', 'New', ('Proposal in Development', '', sub_date - dt.timedelta(days=hr.randint(10, 60))), ('Ready to Submit', '', sub_date - dt.timedelta(days=hr.randint(1, 5))), ('Submitted to Sponsor', '', sub_date))
         if status_text in ('Not Funded', 'Withdrawn'):
             log(pid, '', 'New', (status_text, '', sub_date + dt.timedelta(days=hr.randint(60, 199))))
-        subs.append([pid, status_text, title, fsrc, prime, sp, dept_text, pi, ptype, rnd.choice(INSTRUMENTS), rnd.choice(SUB_TYPES),
+        subs.append([pid, status_text, title, fsrc, prime, sp, dept_text, pi, co_pis, ptype, rnd.choice(INSTRUMENTS), rnd.choice(SUB_TYPES),
                      us(sub_date), us(start), us(end), money(req_total)])
         if not awarded or len(award_ids) >= a.awards:
             continue
@@ -218,7 +221,7 @@ def main():
         for k, (atype, d_aw, s, e, amt) in enumerate(incs):
             if k > 0 and rnd.random() < 0.01:
                 pi_now = rnd.choice(people[dcode])
-            awards.append([pid, 'Awarded', title, fsrc, prime, sp, dept_text, pi_now, ptype, inst,
+            awards.append([pid, 'Awarded', title, fsrc, prime, sp, dept_text, pi_now, '; '.join(x for x in co_pis.split('; ') if x and x != pi_now), ptype, inst,
                            atype, us(d_aw), us(s), us(e), money(amt)])
         if not incs:
             continue
@@ -321,7 +324,7 @@ def main():
         x.append(count[x[0]])
     doc = json.load(open(DOC, encoding='utf-8'))
 
-    awards.sort(key=lambda r: (r[0], dt.datetime.strptime(r[11], '%m/%d/%Y')))
+    awards.sort(key=lambda r: (r[0], dt.datetime.strptime(r[12], '%m/%d/%Y')))
     write('InfoEd_Awards.csv', AWARD_HEADERS, awards)
     write('InfoEd_Submissions.csv', SUB_HEADERS, subs)
     write('Status_History.csv', HISTORY_HEADERS, history)

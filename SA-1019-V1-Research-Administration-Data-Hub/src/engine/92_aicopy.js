@@ -39,6 +39,7 @@ Engine.aicopy = (function () {
     { name: 'Prime Sponsor', src: { Awards: 'Prime Sponsor', Submissions: 'Prime Sponsor' }, d: 'Originating sponsor of a flow-through.' },
     { name: 'Funding Source', src: { Awards: 'Funding Source', Submissions: 'Funding Source', Expenditures: 'Funding Source' }, d: 'Federal, state, private and so on.' },
     { name: 'PI', src: { Awards: 'PI', Submissions: 'PI', Expenditures: 'PI' }, d: 'Principal investigator (for spending, from the award\'s latest increment).' },
+    { name: 'Co-PIs', src: { Awards: 'Co-PIs', Submissions: 'Co-PIs' }, d: 'Co-principal investigators, separated by "; " (for spending, from the award\'s latest increment). Every amount is the whole project\'s, not one person\'s share.' },
     { name: 'Program Type', src: { Awards: 'Program Type', Submissions: 'Program Type' }, d: 'As exported.' },
     { name: 'Research Group', src: { Awards: 'Research Group', Submissions: 'Research Group', Expenditures: 'Research Group' }, d: 'Research (basic + applied + development), or the program type.' },
     { name: 'Instrument Type', src: { Awards: 'Instrument Type', Submissions: 'Instrument Type' }, d: 'Grant, contract, cooperative agreement and so on.' },
@@ -110,6 +111,17 @@ Engine.aicopy = (function () {
         if (o('Department Code') >= 0) dept[U.text(r[o('Department Code')])] = U.text(r[o('Department Name')]);
       });
     }
+    // Spending gets its co-PIs from the award's latest increment, as it does its PI.
+    var coPis = {};
+    (function (aw) {
+      if (aw.length < 2) return;
+      var a = idx(aw[0]), ik = a('Proposal Key'), ic = a('Co-PIs'), id = a('Award Date');
+      if (ik < 0 || ic < 0 || vis.byCol['Co-PIs'].Awards) return;
+      aw.slice(1).forEach(function (r) {
+        var k = U.text(r[ik]), d = U.date(r[id]), t = d ? d.getTime() : 0;
+        if (k && (!coPis[k] || t >= coPis[k].t)) coPis[k] = { t: t, v: U.text(r[ic]) };
+      });
+    })((input.tabs && input.tabs.Awards) || []);
     var rows = [], counts = { expenditureSource: 0 };
     TABS.forEach(function (t) {
       var v = (input.tabs && input.tabs[t]) || [];
@@ -130,6 +142,7 @@ Engine.aicopy = (function () {
           var code = U.text(get(r, COLUMNS[NAMES.indexOf(col.via)]));
           return (col.name === 'College Name' ? college : dept)[code] || '';
         }
+        if (col.name === 'Co-PIs' && t === 'Expenditures') return (coPis[U.text(r[c('Proposal Key')])] || { v: '' }).v;
         if (!col.src || !col.src[t] || vis.byCol[col.name][t]) return '';
         var i = c(col.src[t]);
         return i < 0 ? '' : r[i];

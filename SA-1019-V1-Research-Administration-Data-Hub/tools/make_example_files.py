@@ -38,6 +38,9 @@ P = {
     '30010': ('Rural Workforce Training, Phase 2', 'Federal Flow-Through', 'Department of Labor', 'Example State University', '3120 Public Health', 'Casey Morgan', 'Instruction', 'Contract'),
     '30011': ('Quantum Networks Workshop', 'Federal', 'Department of Energy', 'Department of Energy', '2130 Computer Science', 'Riley Chen', 'Research-Basic', 'Grant'),
 }
+# Co-principal investigators, separated by semicolons.
+CO = {'30001': 'Morgan Patel; Taylor Brooks', '30001-01': 'Morgan Patel; Taylor Brooks', '30003': 'Riley Chen', '30004': 'Riley Chen; Jordan Rivera', '30006': 'Taylor Brooks',
+      '30008': 'Jordan Rivera', '30009': 'Avery Johnson'}
 P['30001-01'] = P['30001']  # a supplement has its own ID, on the same base number
 
 # id, type, submitted, start, end, requested
@@ -146,8 +149,8 @@ def main():
     last = {}
     for p, _, _, steps in HISTORY:
         last[p] = steps[-1][0]
-    head = ['Proposal ID', 'Current Proposal Status', 'Project Title', 'Funding Source', 'Originating Sponsor', 'Sponsor', 'Department', 'Principal Investigator', 'Program Type', 'Contract Type']
-    who = lambda p: [p, last[p]] + list(P[p])
+    head = ['Proposal ID', 'Current Proposal Status', 'Project Title', 'Funding Source', 'Originating Sponsor', 'Sponsor', 'Department', 'Principal Investigator', 'Co-Principal Investigators', 'Program Type', 'Contract Type']
+    who = lambda p: [p, last[p]] + list(P[p][:6]) + [CO.get(p, '')] + list(P[p][6:])
     write('Submissions_MM-DD-YYYY.csv', head[:-1] + ['Submission Type', 'Submission Processed Date', 'Requested Increment Period Start Date', 'Requested Increment Period End Date', 'Requested Increment Amount'],
           [who(p)[:-1] + [t, us(d), us(a), us(b), money(x)] for p, t, d, a, b, x in SUBS])
     write('Awards_MM-DD-YYYY.csv', head + ['Award Type', 'Award Increment Award Date', 'Award Increment Start Date', 'Award Increment End Date', 'Award Increment Total Sponsor Costs'],

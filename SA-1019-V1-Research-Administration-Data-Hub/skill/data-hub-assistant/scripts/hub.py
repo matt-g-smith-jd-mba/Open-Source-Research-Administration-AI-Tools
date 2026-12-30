@@ -11,6 +11,7 @@ import datetime as dt
 import os
 import re
 import statistics
+import unicodedata
 
 NUM = re.compile(r'^-?\d+(\.\d+)?$')
 
@@ -190,6 +191,81 @@ def excel_criterion(op, want):
     if op == '=' and NUM.match(w):
         return w
     return '"' + (op if op != '=' else '') + w.replace('"', '""').replace('~', '~~').replace('*', '~*').replace('?', '~?') + '"'
+
+
+# -- people -------------------------------------------------------------------------------------------------
+PERSON_COLUMN = 'Person role'
+
+
+def words(name):
+    """The words of a name, for matching: no accents, case, punctuation or order ("Lee, Ann M." = "Ann M Lee")."""
+    s = unicodedata.normalize('NFKD', text(name))
+    s = ''.join(ch for ch in s if not unicodedata.combining(ch)).casefold()
+    return tuple(sorted(re.sub(r"[^\w\s]", ' ', s.replace("'", '').replace('\u2019', '')).split()))
+
+
+def people(cell):
+    return [' '.join(x.split()) for x in text(cell).split(';') if x.strip()]
+
+
+def find_person(copy, asked):
+    """
+    The spellings in the copy that mean this person. asked: one or more spellings, all for the same person.
+    A full match wins. Otherwise a name that holds every word asked for ("Pat Doe" finds "Pat Q Doe") is used, but only
+    when there is just one: two people are never mixed. Returns (spellings, other similar names).
+    """
+    if 'PI' not in copy.col and 'Co-PIs' not in copy.col:
+        raise SystemExit('This copy has no PI or Co-PIs column.')
+    known = {}
+    for r in copy.rows:
+        for n in people(copy.v(r, 'PI')) + people(copy.v(r, 'Co-PIs')):
+            known.setdefault(words(n), set()).add(n)
+    found, similar = set(), set()
+    for a in asked:
+        w = words(a)
+        if not w:
+            raise SystemExit('Give a name to look for.')
+        near = [k for k in known if k != w and set(w) <= set(k)]
+        if w in known:
+            found.add(w)
+            similar.update(near)
+        elif len(near) == 1:
+            found.add(near[0])
+        elif near:
+            raise SystemExit('%r could be more than one person: %s. Ask which one, then use the full name. If they are all the same person, give each spelling.'
+                             % (a, ', '.join(sorted(min(known[k]) for k in near))))
+        else:
+            last = [k for k in known if set(w) & {x for x in k if len(x) > 2}]
+            raise SystemExit('No PI or co-PI named %r in this copy.%s' % (a, ' Names with a word in common: ' + ', '.join(sorted(min(known[k]) for k in last)[:12]) + '.' if last else ''))
+    similar -= found
+    return sorted(n for k in found for n in known[k]), sorted(min(known[k]) for k in similar)
+
+
+def role_of(copy, row, keys):
+    lead = any(words(n) in keys for n in people(copy.v(row, 'PI')))
+    co = any(words(n) in keys for n in people(copy.v(row, 'Co-PIs')))
+    return 'Lead PI' if lead else 'Co-PI' if co else ''
+
+
+def add_person(copy, asked):
+    """Add a "Person role" column (Lead PI, Co-PI or blank) to every row, so the person can be a filter like any other."""
+    names, similar = find_person(copy, asked)
+    keys = {words(n) for n in names}
+    copy.header.append(PERSON_COLUMN)
+    copy.col[PERSON_COLUMN] = len(copy.header) - 1
+    for r in copy.rows:
+        del r[len(copy.header) - 1:]
+        r.append(role_of(copy, r, keys))
+    return names, similar
+
+
+ROLES = {'any': ('<>', ''), 'lead': ('=', 'Lead PI'), 'co': ('=', 'Co-PI')}
+WHOLE = "Amounts are the whole project's, not this person's share. Totals for different people overlap, so don't add them together."
+
+
+def hidden_people(copy):
+    """Datasets whose PI or Co-PIs the institution keeps from the assistant."""
+    return ['%s: %s' % (text(r[0]), text(r[1])) for r in copy.guide.get('Hidden fields', [])[1:] if len(r) > 1 and text(r[1]) in ('PI', 'Co-PIs')]
 
 
 # -- measures -----------------------------------------------------------------------------------------------

@@ -2,12 +2,12 @@
 const E = require('./load_engine')();
 const config = E.dictionary.parse(E.dictionary.templateRows({}));
 const d = (y, m, day) => new Date(y, m - 1, day);
-const awards = [['Proposal ID', 'Sponsor', 'Award Date', 'Amount', 'Proposal Key', 'Fiscal Year', 'Fiscal Month', 'Department Code', 'College Code', 'Is NCE', 'Is Counted', 'Is New', 'Award Type', 'Include Dollars'],
-  ['P1', 'NSF', d(2026, 8, 3), 100, 'P1', 2027, 2, 'D1', 'C1', 'No', 'Yes', 'Yes', 'Initial', 'Yes'],
-  ['P2', 'NIH', d(2026, 9, 3), 0, 'P2', 2027, 3, 'D2', 'C2', 'Yes', 'No', 'No', 'No-Cost Extension', 'Yes'],
-  ['P3', 'NSF', d(2026, 9, 9), 300, 'P3', 2027, 3, 'D2', 'C2', 'No', 'Yes', 'Yes', 'Initial', 'Yes'],
-  ['P4', 'NSF', d(2025, 8, 9), 50, 'P4', 2026, 2, 'D1', 'C1', 'No', 'Yes', 'Yes', 'Initial', 'Yes'],
-  ['P5', 'DOE', d(2026, 3, 9), 70, 'P5', 2026, 9, 'D1', 'C1', 'No', 'Yes', 'Yes', 'Initial', 'Yes']];
+const awards = [['Proposal ID', 'Sponsor', 'Award Date', 'Amount', 'Proposal Key', 'Fiscal Year', 'Fiscal Month', 'Department Code', 'College Code', 'Is NCE', 'Is Counted', 'Is New', 'Award Type', 'Include Dollars', 'PI', 'Co-PIs'],
+  ['P1', 'NSF', d(2026, 8, 3), 100, 'P1', 2027, 2, 'D1', 'C1', 'No', 'Yes', 'Yes', 'Initial', 'Yes', 'Ann Lee', 'Bo  Diaz; Cy Q. Osei'],
+  ['P2', 'NIH', d(2026, 9, 3), 0, 'P2', 2027, 3, 'D2', 'C2', 'Yes', 'No', 'No', 'No-Cost Extension', 'Yes', 'Bo Diaz', ''],
+  ['P3', 'NSF', d(2026, 9, 9), 300, 'P3', 2027, 3, 'D2', 'C2', 'No', 'Yes', 'Yes', 'Initial', 'Yes', 'Dee Kim', 'Ann Lee'],
+  ['P4', 'NSF', d(2025, 8, 9), 50, 'P4', 2026, 2, 'D1', 'C1', 'No', 'Yes', 'Yes', 'Initial', 'Yes', 'Ann B. Lee', ''],
+  ['P5', 'DOE', d(2026, 3, 9), 70, 'P5', 2026, 9, 'D1', 'C1', 'No', 'Yes', 'Yes', 'Initial', 'Yes', 'Jo Kim', 'Joann Leeds']];
 const exp = [['Project Number', 'Cost Category', 'Period', 'Amount', 'Proposal Key', 'Fiscal Year', 'Fiscal Month', 'Department Code', 'College Code', 'Cost Group', 'Is Cost Share', 'Sponsor'],
   ['X1', 'Salaries', d(2026, 8, 1), 10, 'P1', 2027, 2, 'D1', 'C1', 'Direct', 'No', 'NSF'],
   ['X2', 'Salaries', d(2026, 8, 1), 5, 'P1', 2027, 2, 'D1', 'C1', 'Direct', 'No', 'NSF'],

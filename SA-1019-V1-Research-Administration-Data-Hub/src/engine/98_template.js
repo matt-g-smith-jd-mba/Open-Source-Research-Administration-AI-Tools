@@ -46,6 +46,7 @@ Engine.template = (function () {
     ['Pre-proposals', 'Counted apart from proposals, so a pre-proposal and its full proposal are never counted as two proposals.', 'Submissions'],
     ['Days to award', 'The submission types the Types tab includes. Supplements often come after the first award, which would give negative days.', 'Submissions'],
     ['Submission PI', 'Submissions keep the PI on the proposal record. Awards and spending use the award\'s current PI.', 'All'],
+    ['Co-PIs', 'Counts and dollars follow the lead PI on the dashboard. When the assistant lists a co-PI\'s projects, each amount is the whole project\'s, so totals for different people overlap and must not be added together.', 'All'],
     ['Research', 'Research combines Research-Basic, Research-Applied and Research-Development, as the HERD Survey does.', 'All'],
     ['Cost share', 'Cost share is never added to sponsored spending. It is shown separately on the Executive Overview, from the Cost Share file (or from cost share projects in Expenditures).', 'Expenditures'],
     ['Indirect costs', 'Indirect = the F&A categories on Settings. Direct = every other category. Effective rate = indirect ÷ direct, excluding cost share.', 'Expenditures'],

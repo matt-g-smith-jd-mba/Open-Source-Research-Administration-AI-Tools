@@ -28,6 +28,7 @@ The other columns in each file are optional. They fill in the dashboard's filter
 - **Dates:** `6/30/2026` or `2026-06-30`. Status dates can include the time: `2026-06-30 14:05`.
 - **Accounting periods:** `Jun-26`, or any date in the month.
 - **Amounts:** `$1,234.56` or `1234.56`. Credits can be `$(1,234.56)` or `-1234.56`.
+- **Co-principal investigators:** separate the names with semicolons or line breaks, such as `Morgan Patel; Taylor Brooks`. The column is optional. The assistant uses it to connect people to projects; the dashboard doesn't use it.
 - **Departments:** the code, the name, or both, such as `1150 Geosciences`. Each one must be in your Org Map.
 
 ## Try the whole set
@@ -54,7 +55,7 @@ The set is too small for its rates and trends to mean anything. The template alr
 
 ## What the examples show
 
-- **30001:** an award with continuations, a supplement (30001-01), a no-cost extension and a correction, now closed
+- **30001:** an award with two co-principal investigators, continuations, a supplement (30001-01), a no-cost extension and a correction, now closed
 - **30003 and 30004:** a proposal that wasn't funded, then a resubmission that was
 - **30005 and 30006:** a withdrawn proposal and a pre-proposal
 - **30007:** an award with cost share, in closeout

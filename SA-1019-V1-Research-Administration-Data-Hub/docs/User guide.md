@@ -138,6 +138,8 @@ The assistant answers questions about the Data Hub's numbers in plain English. A
 - "What's the effective indirect cost rate for the College of Engineering?"
 - "How many proposals did the Department of Biology submit in Q1?"
 - "List the ten largest awards this year."
+- "Which projects is Jordan Rivera on, as lead or co-PI?"
+- "Who are the co-PIs on proposal 30001?"
 
 Each answer:
 
@@ -151,6 +153,7 @@ What the assistant can't do:
 
 - It answers from the **AI copy**, which is refreshed each morning. Today's changes appear tomorrow.
 - **Today's position** (active awards, unspent balances, service levels) isn't in the AI copy. For those, it points you to the dashboard.
+- **Co-PIs:** a project's dollars are its full amount, not one person's share. Totals for different people overlap, so don't add them together. The dashboard counts by lead PI only.
 - Some fields may be kept from it by your office, for example PI names. It will say so rather than guess.
 - It won't estimate. If a number can't be worked out from the data, it says so.
 

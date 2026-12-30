@@ -2,7 +2,7 @@
 
   python answer.py COPY --measure exp_total [--fy 2027] [--period ytd] [--years 3]
                         [--by college] [--top 10] [--where "Sponsor=National Science Foundation"] ...
-                        [--records 25] [--chart] [--out answers]
+                        [--person "Jordan Rivera" [--role lead|co]] [--records 25] [--chart] [--out answers]
 
 COPY is the AI copy (.xlsx, or a folder with DATA.csv and GUIDE.csv). Prints a JSON summary with every number;
 writes a workbook whose Answer sheet works each number out with live SUMIFS / COUNTIFS formulas over the rows
@@ -46,6 +46,8 @@ def main(argv=None):
     p.add_argument('--by', choices=sorted(hub.DIMS), help='Break the measure down by this')
     p.add_argument('--top', type=int, help='Keep the N largest groups (ranked by the last year)')
     p.add_argument('--where', action='append', default=[], help='Extra condition such as "College Code=EN" (repeatable)')
+    p.add_argument('--person', action='append', default=[], help='Only projects this person is on (repeat it for other spellings of the same person)')
+    p.add_argument('--role', choices=sorted(hub.ROLES), default='any', help='With --person: any (default), lead or co')
     p.add_argument('--records', type=int, help='List up to N records behind the number instead of totals')
     p.add_argument('--chart', action='store_true', help='Also draw a PNG chart')
     p.add_argument('--out', default='answers', help='Folder for the workbook (and chart)')
@@ -67,6 +69,11 @@ def main(argv=None):
             if c not in copy.col:
                 raise SystemExit('DATA has no column %r. Columns: %s' % (c, ', '.join(copy.header)))
         where += f
+    person = None
+    if a.person:
+        names, similar = hub.add_person(copy, a.person)
+        where.append((hub.PERSON_COLUMN,) + hub.ROLES[a.role])
+        person = {'names_matched': names, 'role': a.role, 'similar_names_not_included': similar, 'note': hub.WHOLE, 'hidden': hub.hidden_people(copy)}
 
     def period_conds(y):
         return [('Fiscal Year', '=', y), ('Fiscal Month', '>=', m1), ('Fiscal Month', '<=', m2)]
@@ -115,7 +122,7 @@ def main(argv=None):
         recs = sorted(recs, key=lambda i: -(hub.num(copy.v(copy.rows[i], amt)) or 0))[:a.records]
         records = recs
 
-    info = write_workbook(path, copy, m, a, years, m1, m2, plabel, where, dim, groups, results, used, records)
+    info = write_workbook(path, copy, m, a, years, m1, m2, plabel, where, dim, groups, results, used, records, person)
     summary = {
         'question': a.question, 'measure': m.id, 'measure_name': m.name, 'definition': m.description, 'format': m.format,
         'period': plabel, 'months': [m1, m2], 'fiscal_years': years, 'filters': ['%s %s %s' % w for w in where],
@@ -124,6 +131,8 @@ def main(argv=None):
         'data_through': {k: hub.text(copy.about.get(k + ' through')) for k in ('Awards', 'Submissions', 'Expenditures')},
         'contact': hub.text(copy.about.get('Contact')), 'institution': hub.text(copy.about.get('Institution')),
     }
+    if person:
+        summary['person'] = person
     if records is not None:
         summary['records'] = [{c: hub.text(copy.v(copy.rows[i], c)) for c in RECORD_COLS if c in copy.col} for i in records]
     if a.chart:
@@ -133,10 +142,10 @@ def main(argv=None):
 
 
 RECORD_COLS = ['Dataset', 'Proposal Key', 'Proposal ID', 'Award ID', 'Title', 'Date', 'Fiscal Year', 'Fiscal Month', 'College Name',
-               'Department Name', 'Sponsor', 'PI', 'Award Type', 'Status', 'Cost Category', 'Amount']
+               'Department Name', 'Sponsor', 'PI', 'Co-PIs', 'Person role', 'Award Type', 'Status', 'Cost Category', 'Amount']
 
 
-def write_workbook(path, copy, m, a, years, m1, m2, plabel, where, dim, groups, results, used, records):
+def write_workbook(path, copy, m, a, years, m1, m2, plabel, where, dim, groups, results, used, records, person=None):
     from openpyxl import Workbook
     from openpyxl.styles import Font, PatternFill, Alignment
     from openpyxl.worksheet.formula import ArrayFormula
@@ -169,7 +178,7 @@ def write_workbook(path, copy, m, a, years, m1, m2, plabel, where, dim, groups, 
              ['Measure', '%s (%s): %s' % (m.name, m.id, m.description)],
              ['How it is worked out', m.recipe],
              ['Period', plabel + ('' if len(years) == 1 else ', compared with the same months of ' + ('FY%d' % years[0] if len(years) == 2 else 'FY%d–FY%d' % (years[0], years[-2])))],
-             ['Filters', '; '.join('%s %s %s' % w for w in where) or 'None (all colleges, sponsors and PIs)'],
+             ['Filters', '; '.join('%s %s %s' % w for w in where if w[0] != hub.PERSON_COLUMN) + ('%sProjects of %s (role: %s). %s' % ('; ' if len(where) > 1 else '', ' / '.join(person['names_matched']), a.role, hub.WHOLE) if person else '') or 'None (all colleges, sponsors and PIs)'],
              ['Data through', ', '.join('%s %s' % (k, hub.text(copy.about.get(k + ' through'))) for k in ('Awards', 'Submissions', 'Expenditures'))],
              ['']]
     for ln in lines:

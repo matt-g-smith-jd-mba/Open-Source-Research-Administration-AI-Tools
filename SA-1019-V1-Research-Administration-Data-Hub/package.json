@@ -8,7 +8,7 @@
     "build": "node tools/build.js",
     "check": "node tools/build.js --check",
     "test": "node tools/build.js && node --test tests/*.test.js",
-    "sample": "python3 tools/make_sample_data.py --out sample-data",
+    "sample": "python3 tools/make_sample_data.py --out sample-data --awards 250",
     "verify": "node tools/build.js && python3 tools/make_sample_data.py --out /tmp/radh/small --awards 120 --seed 11 && node tools/plan_workbook.js /tmp/radh/small /tmp/radh/small.json && python3 tests/verify_workbook.py /tmp/radh/small.json /tmp/radh/small",
     "verify-pages": "node tools/build.js && python3 tools/make_sample_data.py --out /tmp/radh/small --awards 120 --seed 11 && node tools/plan_workbook.js /tmp/radh/small /tmp/radh/pages.json --pages && python3 tests/verify_pages.py /tmp/radh/pages.json /tmp/radh/small",
     "test-skill": "python3 tests/test_skill.py",

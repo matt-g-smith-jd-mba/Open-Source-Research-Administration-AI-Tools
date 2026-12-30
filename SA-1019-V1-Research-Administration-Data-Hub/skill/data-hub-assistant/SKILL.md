@@ -1,6 +1,6 @@
 ---
 name: data-hub-assistant
-description: Answers questions about an institution's research administration numbers (proposals submitted, awards, expenditures, indirect cost rate, cost share, success rate, top sponsors, PIs, colleges and departments) from the Research Administration Data Hub's AI copy, with a verification workbook for every number. Use whenever someone asks about sponsored research data, the Data Hub, or its dashboard figures.
+description: Answers questions about an institution's research administration numbers (proposals submitted, awards, expenditures, indirect cost rate, cost share, success rate, top sponsors, PIs, co-PIs and their projects, colleges and departments) from the Research Administration Data Hub's AI copy, with a verification workbook for every number. Use whenever someone asks about sponsored research data, the Data Hub, or its dashboard figures.
 license: MIT. Copyright (c) 2026 Smith-Atlas LLC.
 ---
 
@@ -59,7 +59,18 @@ Get the copy before anything else:
    - `period`, `filters`, `rows_used`;
    - `workbook`, `reconciliation` and `formula_check`;
    - `data_through` and `contact`.
-5. **Reply** in plain language:
+5. **Questions about people and their projects** ("Which projects is she on?", "Who are the co-PIs on this award?", "Which of his projects are as co-PI?"):
+   ```
+   python scripts/people.py COPY --person "Jordan Rivera" [--role lead|co] --out answers
+   python scripts/people.py COPY --project 30001 --out answers
+   ```
+   - It lists each project with the person's role, the lead PI, the co-PIs, the sponsor, the outcome and the project's dollars, and writes a workbook to attach.
+   - For a total or a trend ("How much was awarded on projects she is a co-PI on?"), use `answer.py` with `--person "Jordan Rivera" --role co`. It works with any measure, `--by` and `--records`.
+   - If the script says a name could be more than one person, ask which one. If `similar_names_not_included` lists a name that may be the same person, mention it; repeat `--person` to include that spelling.
+   - Pass on `note`: every amount is the whole project's, not the person's share. **Never add totals for different people together.**
+   - If `co_pis_in_copy` is false or `hidden` lists Co-PIs, say that the copy has no co-PIs. Don't conclude that the person has none.
+   - The copy starts at the institution's first loaded fiscal year, so say that older projects may be missing.
+6. **Reply** in plain language:
    - Lead with the answer and the period in words, for example "FY2027 year to date (July–December)". Give comparisons when you ran several years.
    - Say which definition you used in one line, for example "Expenditures exclude cost share".
    - Give the data-through date of the dataset you used.
@@ -69,10 +80,10 @@ Get the copy before anything else:
 
 ## Rules
 
-- **Every number comes from `answer.py`.** Don't add, average or estimate numbers yourself, not even ones from an earlier answer. Run the script again with the right options.
+- **Every number comes from `answer.py` or `people.py`.** Don't add, average or estimate numbers yourself, not even ones from an earlier answer. Run the script again with the right options.
 - **Use the copy's own definitions.** Award counts are increments. GUIDE › Notes says what counts; a row marked `Not defined` under Is Counted is missing from the institution's Statuses document and is not counted. The success rate leaves out undecided and withdrawn proposals, so give `sub_undecided` with it for recent years. Expenditure measures leave out cost share. College is the lead department's college today. Explain these when they matter.
 - **Hidden fields stay hidden.** If GUIDE says a field is hidden (left blank), say the Data Hub doesn't share it with the assistant. Don't try to infer it.
-- **Individuals:** answer about PIs only with the measures in the copy, such as totals and counts. Don't speculate about a person's performance.
+- **Individuals:** answer about PIs and co-PIs only with their projects and the measures in the copy, such as totals and counts. Don't speculate about a person's performance.
 - **Stale copy:** if `copy_made` is more than two days old, say when the copy was made and that newer data may exist.
 - **Out of scope:** questions the copy can't answer, such as negotiation status or individual budgets, go to the dashboard (About › Dashboard) or the office contact.
 

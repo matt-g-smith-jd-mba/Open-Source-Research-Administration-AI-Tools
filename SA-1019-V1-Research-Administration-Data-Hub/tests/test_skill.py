@@ -85,6 +85,32 @@ class SkillTest(unittest.TestCase):
         r = self.run_answer('--measure', 'awd_amount', '--records', '5')
         self.assertEqual(r['records'][0]['Proposal Key'], 'P3')
 
+    def people(self, *args):
+        return json.loads(subprocess.check_output([sys.executable, os.path.join(SCRIPTS, 'people.py'), self.path, '--out', self.tmp] + list(args), stderr=subprocess.STDOUT))
+
+    def test_person(self):
+        j = self.people('--person', 'Ann Lee')
+        self.assertEqual([(p['Proposal Key'], p['Role'], p['Amount awarded'], p['Amount spent']) for p in j['projects']], [('P3', 'Co-PI', 300, 0), ('P1', 'Lead PI', 100, 21)])
+        self.assertEqual(j['similar_names_not_included'], ['Ann B. Lee'])   # never merged, always mentioned
+        self.assertEqual([p['Proposal Key'] for p in self.people('--person', 'Ann Lee', '--person', 'Ann B. Lee')['projects']], ['P3', 'P1', 'P4'])
+        self.assertEqual([p['Proposal Key'] for p in self.people('--person', 'Lee, Ann', '--role', 'co')['projects']], ['P3'])
+        self.assertEqual(self.people('--person', 'cy osei')['person'], ['Cy Q. Osei'])
+        self.assertEqual({p['Proposal Key'] for p in self.people('--person', 'Bo Diaz')['projects']}, {'P1', 'P2'})
+        for name in ('Kim', 'Nobody Here'):                                 # two people, and nobody
+            with self.assertRaises(subprocess.CalledProcessError):
+                self.people('--person', name)
+
+    def test_project_people(self):
+        p = self.people('--project', 'P1')['projects'][0]
+        self.assertEqual([(x['name'], x['role']) for x in p['people']], [('Ann Lee', 'Lead PI'), ('Bo Diaz', 'Co-PI'), ('Cy Q. Osei', 'Co-PI')])
+
+    def test_person_as_a_filter(self):
+        val = lambda *a: self.run_answer(*a)['results'][0]['value']  # noqa: E731
+        self.assertEqual(val('--measure', 'awd_amount', '--person', 'Ann Lee'), 400)
+        self.assertEqual(val('--measure', 'awd_amount', '--person', 'Ann Lee', '--role', 'co'), 300)
+        self.assertEqual(val('--measure', 'exp_total', '--person', 'Bo Diaz', '--role', 'co'), 21)   # spending follows the award's co-PIs
+        self.assertIn("whole project's", self.run_answer('--measure', 'awd_amount', '--person', 'Ann Lee')['person']['note'])
+
 
 if __name__ == '__main__':
     unittest.main()

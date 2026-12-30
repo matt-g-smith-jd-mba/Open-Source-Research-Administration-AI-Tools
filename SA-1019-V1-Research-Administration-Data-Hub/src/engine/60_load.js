@@ -65,7 +65,7 @@ Engine.load = (function () {
           v = U.num(raw);
           if (v === null) { if (U.text(raw) !== '') { stats.badNumber++; bad.number[fd.name] = (bad.number[fd.name] || 0) + 1; } v = fd.name === 'Amount' ? 0 : ''; }
         } else {
-          v = U.text(raw);
+          v = fd.name === 'Co-PIs' ? U.names(raw) : U.text(raw);
         }
         o[j] = v;
         if (dateField && fd.name === dateField && v instanceof Date) {

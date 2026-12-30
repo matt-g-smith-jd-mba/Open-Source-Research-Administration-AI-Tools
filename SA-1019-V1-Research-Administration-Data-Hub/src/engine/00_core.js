@@ -18,6 +18,16 @@ Engine.util = (function () {
     return String(v).replace(/\u00a0/g, ' ').trim();
   }
 
+  /** Several people in one cell, one per line or separated by semicolons, as "Name; Name" (each once). A comma can be part of a name. */
+  function names(v) {
+    var seen = {};
+    return String(v === null || v === undefined ? '' : v).split(/[\r\n;|]+/).map(function (x) { return text(x).replace(/\s+/g, ' '); }).filter(function (x) {
+      var k = x.toLowerCase();
+      if (!x || seen[k]) return false;
+      return (seen[k] = true);
+    }).join('; ');
+  }
+
   /** Normalise a header or name for matching: lower case, single spaces, no punctuation differences. */
   function key(v) {
     return text(v).toLowerCase().replace(/[\s_]+/g, ' ').replace(/[^\w ]+/g, '').trim();
@@ -181,6 +191,6 @@ Engine.util = (function () {
 
   function clone(o) { return JSON.parse(JSON.stringify(o)); }
 
-  return { text: text, key: key, nameKey: nameKey, num: num, isError: isError, nameDate: nameDate, date: date, dateTime: dateTime, setIdRule: setIdRule, daysBetween: daysBetween, businessDaysBetween: businessDaysBetween,
+  return { text: text, names: names, key: key, nameKey: nameKey, num: num, isError: isError, nameDate: nameDate, date: date, dateTime: dateTime, setIdRule: setIdRule, daysBetween: daysBetween, businessDaysBetween: businessDaysBetween,
     iso: iso, median: median, baseId: baseId, colLetter: colLetter, sheetRef: sheetRef, onList: onList, clone: clone };
 })();

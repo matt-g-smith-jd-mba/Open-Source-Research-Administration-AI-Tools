@@ -383,6 +383,21 @@ test('downloads: rows behind a chart, with Data Hub row numbers', () => {
   same(D.byKeys(v, ['4']).rows, [['4', 2026, 1, 'EN', 40, 5]]);
 });
 
+test('co-PIs: names are tidied, spending takes them from the latest increment, and hiding them hides them everywhere', () => {
+  same(E.util.names('Ann  Lee\nBo Diaz\r\nann lee\n'), 'Ann Lee; Bo Diaz');
+  same(E.util.names('Lee, Ann; Diaz, Bo'), 'Lee, Ann; Diaz, Bo');
+  const cfg = E.dictionary.parse(E.dictionary.templateRows({ awards: 'infoed-awards' })), s = E.settings.parse([]);
+  const r = E.load.prepare('awards', ['Proposal ID', 'Sponsor', 'Department', 'Award Date', 'Amount', 'Co-Principal Investigator(s)\n'], [['1', 'NSF', 'D1', '8/3/2026', 5, 'Ann Lee\nBo Diaz\n']], cfg, s);
+  same(r.rows[0][r.header.indexOf('Co-PIs')], 'Ann Lee; Bo Diaz');
+  const aw = [['Proposal Key', 'PI', 'Co-PIs', 'Award Date', 'Amount', 'Fiscal Year', 'Fiscal Month'], ['1', 'Cy', 'Ann Lee', new Date(2019, 7, 3), 5, 2020, 2], ['1', 'Cy', 'Bo Diaz', new Date(2026, 7, 3), 5, 2027, 2]];
+  const ex = [['Proposal Key', 'PI', 'Period', 'Amount', 'Fiscal Year', 'Fiscal Month'], ['1', 'Cy', new Date(2026, 8, 1), 9, 2027, 3]];
+  const go = () => E.aicopy.build({ tabs: { Awards: aw, Submissions: [], Expenditures: ex }, orgMap: [], config: cfg, measures: {}, settings: { firstFiscalYear: 2022 }, notes: [], checks: [], monthly: [] }).data;
+  const co = d => d.slice(1).map(x => [x[0], x[d[0].indexOf('Co-PIs')]]);
+  same(co(go()), [['Awards', 'Bo Diaz'], ['Expenditures', 'Bo Diaz']]);
+  cfg.datasets.awards.fields.forEach(f => { if (f.name === 'Co-PIs') f.assistant = 'No'; });
+  same(co(go()), [['Awards', ''], ['Expenditures', '']]);
+});
+
 test('AI copy: DATA rows, summarized spending, hidden fields and GUIDE', () => {
   const A = E.aicopy;
   const config = E.dictionary.parse(E.dictionary.templateRows({}));
