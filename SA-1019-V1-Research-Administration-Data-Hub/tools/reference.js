@@ -67,8 +67,9 @@ module.exports = function (E) {
     out += '### DASH_ tabs\n\nThe formulas behind each dashboard page: DASH_Overview, DASH_Submissions, DASH_Awards, DASH_Expenditures, DASH_Health, DASH_Timeline and DASH_Check.\n\n- **Filled in by:** The Data Hub\n- **Edit it?** No\n- **Technical tabs** (hidden)\n\n' +
       'The top rows hold the filters a viewer has chosen. Below them is one block of formulas for each chart. **Download** on a chart gives you the same formulas with the rows behind them, which is the easiest way to check a number. DASH_Check tests every measure for errors.\n\n';
     out += '### The AI copy (a separate file)\n\nA copy with values only, written after each load for the Data Hub Assistant. Share this file, not the workbook.\n\n' +
-      table(['Tab', 'What it holds'], [['DATA', 'One table of awards, submissions and spending. Spending is added up by award, department, month, cost category and cost share.'], ['GUIDE', 'What each column and measure means, the notes, the checks and the monthly totals.']]) +
-      '\nIt starts at the first loaded fiscal year. Today\'s position (active awards, pace, balances and service levels) isn\'t in it. Fields marked **No** under **Assistant sees** are left blank.\n';
+      table(['Tab', 'What it holds'], [['DATA', 'One table of awards, submissions and spending. Spending is added up by project, fund, department, month, cost category and cost share. Columns you add on the Data Dictionary come too.'], ['GUIDE', 'What each tab, column and measure means, the notes, the checks and the monthly totals.']]
+        .concat(E.aicopy.otherTabs().map(function (o) { return [o.tab, o.d]; }), [['Datasets you add', 'Each on a tab of its own.']])) +
+      '\nDATA starts at the first loaded fiscal year. Today\'s position (active awards, days left, pace, balances and service levels) is as of when the copy was made. A tab with nothing on it is left out. A field marked **No** under **Assistant sees** is left blank. If it is hidden on Awards, Submissions or Expenditures, it is blank on every tab.\n';
     return out;
   }
 

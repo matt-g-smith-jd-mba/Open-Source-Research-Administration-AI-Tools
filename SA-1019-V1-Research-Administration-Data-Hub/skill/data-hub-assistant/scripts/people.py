@@ -54,6 +54,15 @@ def projects(copy, role):
     return sorted(out, key=lambda p: (-p['Amount awarded'], p['Proposal Key']))
 
 
+def position(copy):
+    """Where each award stands today, from Award Summary: { Proposal Key: {...} }. Empty for copies made by an older Data Hub."""
+    if 'Award Summary' not in hub.tabs(copy):
+        return {}
+    v = hub.view(copy, 'Award Summary')
+    keep = ('Active', 'First Start', 'Latest End', 'Budget', 'Spent', 'Financial Status')
+    return {hub.text(v.v(r, 'Proposal Key')): {'%s (now)' % k: hub.text(v.v(r, k)) for k in keep if hub.text(v.v(r, k))} for r in v.rows}
+
+
 def workbook(path, copy, found, about):
     from openpyxl import Workbook
     from openpyxl.styles import Font, PatternFill
@@ -107,6 +116,7 @@ def main(argv=None):
     made = 'AI copy made ' + hub.text(copy.about.get('Made'))
     out = {'copy_made': hub.text(copy.about.get('Made')), 'contact': hub.text(copy.about.get('Contact')), 'hidden': hub.hidden_people(copy), 'note': hub.WHOLE,
            'co_pis_in_copy': any(hub.text(copy.v(r, 'Co-PIs')) for r in copy.rows)}
+    now = position(copy)
     if a.person:
         names, similar = hub.add_person(copy, a.person)
         found = projects(copy, a.role)
@@ -129,7 +139,7 @@ def main(argv=None):
         title, tag = 'Project ' + a.project, a.project
     path = os.path.join(a.out, 'people-%s-%s.xlsx' % (re.sub(r'[^\w-]+', '-', tag).strip('-'), dt.datetime.now().strftime('%Y%m%d-%H%M%S')))
     about = [[title], ['Role', a.role] if a.person else ['Projects', len(found)], ['Source', made], ['How to read this', hub.WHOLE + ' Amounts awarded and spent cover the fiscal years in the AI copy.']]
-    out.update({'projects_found': len(found), 'projects': [{k: v for k, v in x.items() if k != 'rows'} for x in found]})
+    out.update({'projects_found': len(found), 'projects': [dict({k: v for k, v in x.items() if k != 'rows'}, **now.get(x['Proposal Key'], {})) for x in found]})
     if a.workbook:
         os.makedirs(a.out, exist_ok=True)
         workbook(path, copy, found, about)

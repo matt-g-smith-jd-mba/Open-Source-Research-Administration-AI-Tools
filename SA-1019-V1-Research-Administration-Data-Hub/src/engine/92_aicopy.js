@@ -1,19 +1,21 @@
 /**
- * The AI copy: a values-only, two-tab copy of the Data Hub that the Data Hub Assistant answers from.
+ * The AI copy: a values-only copy of the Data Hub that the Data Hub Assistant answers from.
  *
  *   DATA   one table, the same columns on every row. Award and submission increments are one row each;
- *          expenditures are summarized to one row per award × department × month × cost category × cost share.
+ *          expenditures are summarized to one row per project × fund × department × month × cost category × cost share.
  *          Column names are the Data Hub's own field names, so a measure's filters (Is NCE=No, Cost Group=Direct…)
  *          work on DATA exactly as they do on the Data Hub tabs.
  *   GUIDE  sections, each starting with a "[section] Name" row and a header row: About, Columns, Measures,
- *          Notes, Checks, Monthly Summary.
+ *          Tabs, Notes, Checks, Monthly Summary.
+ *   The other tabs of the Data Hub follow, one each (TABS_TOO): today's position of every award, projects, status history,
+ *   service levels, data quality, snapshots, reference lists and any dataset the institution added.
  *
- * Only fields marked "Assistant sees = Yes" on the Data Dictionary reach DATA; the others are left blank and
+ * Only fields marked "Assistant sees = Yes" on the Data Dictionary reach the copy; the others are left blank and
  * named on GUIDE. Nothing here touches a spreadsheet: the Google layer reads the tabs and writes the result.
  */
 Engine.aicopy = (function () {
   var U = Engine.util;
-  var VERSION = 2;
+  var VERSION = 3;
 
   /**
    * DATA columns. src: the Data Hub field it comes from on each tab (missing = blank on that dataset).
@@ -64,6 +66,121 @@ Engine.aicopy = (function () {
   ];
   var NAMES = COLUMNS.map(function (c) { return c.name; });
   var TABS = ['Awards', 'Submissions', 'Expenditures'];
+  // Working columns that say nothing to a reader, and "Department" as exported (its code and name are there).
+  var LEFT_OUT = { 'Department': 1, 'Status Rule': 1, 'Type Rule': 1, 'Outcome Rule': 1, 'Status Matched By': 1, 'Project Key': 1 };
+  var MAX_CELLS = 7000000; // a Google Sheet holds 10 million
+
+  /** DATA columns for this Data Hub: the standard ones, then every other field of the three tabs, added ones included. */
+  function columnsFor(config, withoutExtraSpending) {
+    var used = { Awards: {}, Submissions: {}, Expenditures: {} }, extra = [], at = {};
+    COLUMNS.forEach(function (c) { Object.keys(c.src || {}).forEach(function (t) { used[t][c.src[t]] = true; }); });
+    TABS.forEach(function (t) {
+      if (t === 'Expenditures' && withoutExtraSpending) return;
+      var ds = config && config.datasets && config.datasets[DS_ID[t]];
+      (ds ? ds.fields : []).forEach(function (fd) {
+        if (used[t][fd.name] || LEFT_OUT[fd.name] || NAMES.indexOf(fd.name) >= 0) return;
+        var c = at[fd.name];
+        if (!c) { c = at[fd.name] = { name: fd.name, src: {}, type: fd.type, d: U.text(fd.description) }; extra.push(c); }
+        c.src[t] = fd.name;
+      });
+    });
+    return COLUMNS.concat(extra);
+  }
+
+  /** The Data Hub's other tabs, copied as they are. year: the column that says which fiscal year a row belongs to. */
+  var TABS_TOO = [
+    { tab: 'Award Summary', d: 'One row per award, with its position when the copy was made: dates, Active, days left, budget, spent, balance, pace, financial status, PI and co-PIs. It holds every award loaded, including those from before the first fiscal year.' },
+    { tab: 'Projects', d: 'One row per project in the financial system, with the award it belongs to.' },
+    { tab: 'Status History', d: 'Every status of every proposal and award, with its date.' },
+    { tab: 'Status Tracking', d: 'Records in a timed workflow now: where each one is, for how many days, and whether it is over its target.' },
+    { tab: 'Finished Times', d: 'How long finished workflows and steps took. Level = Whole workflow or Step.' },
+    { tab: 'Data Quality', d: 'What the Data Hub found to fix: one row per item, with the kind of problem under Issue.' },
+    { tab: 'Year-End Snapshots', d: 'Figures as they stood when a year end was saved.' },
+    { tab: 'ID List', d: 'Which proposal each award number belongs to.' },
+    { tab: 'Org Map', d: 'Departments and the college each belongs to today.' },
+    { tab: 'Fund List', d: 'Fund codes, and which are cost share.' },
+    { tab: 'Statuses', d: 'What each status means and whether it counts, from the Statuses document.' },
+    { tab: 'Types', d: 'What each award and submission type counts as, from the Statuses document.' },
+    { tab: 'Workflows', d: 'The steps that are timed, their teams and targets, from the Statuses document.' }
+  ];
+  /** Every other tab the copy can hold, with the datasets this institution added. */
+  function otherTabs() {
+    return TABS_TOO.concat(Engine.model.DATASETS.filter(function (d) { return d.custom; }).map(function (d) { return { tab: d.tab, d: 'A dataset this institution added.' }; }));
+  }
+  // Columns of the technical tabs that are worked out from a field someone may have hidden: [dataset, field].
+  var MADE_FROM = { 'Budget': ['Awards', 'Amount'], 'Unspent': ['Awards', 'Amount'], 'Overspent': ['Awards', 'Amount'], 'Pct Spent': ['Awards', 'Amount'], 'Pace': ['Awards', 'Amount'],
+    'Spent': ['Expenditures', 'Amount'], 'Cost Share Spent': ['Expenditures', 'Amount'], 'First Start': ['Awards', 'Start Date'], 'Latest End': ['Awards', 'End Date'],
+    'Active': ['Awards', 'End Date'], 'Days Left': ['Awards', 'End Date'], 'Ended FY': ['Awards', 'End Date'], 'Pct Time': ['Awards', 'End Date'], 'Latest Award Date': ['Awards', 'Award Date'] };
+
+  /** True when a column of another tab must stay blank: hidden on its own tab, or hidden anywhere on the three main tabs. */
+  function hiddenOn(tab, name, config, hid) {
+    var ds = config && config.datasets && Engine.model.dataset(tab), own = ds && config.datasets[ds.id];
+    if (own && own.fields.some(function (f) { return f.name === name && /^n/i.test(U.text(f.assistant)); })) return true;
+    var n = name === 'College Name' ? 'College Code' : name === 'Department Name' ? 'Department Code' : name;
+    if (tab === 'Org Map' ) return false;
+    if (TABS.some(function (t) { return hid[t][n]; })) return true;
+    var m = MADE_FROM[name];
+    if (!m) return false;
+    return !!hid[m[0]][m[1]] || (/^(Unspent|Overspent|Pct Spent|Pace)$/.test(name) && !!hid.Expenditures.Amount);
+  }
+
+  /**
+   * One of the other tabs, ready to write: [header, ...rows], or null when the Data Hub has nothing on it.
+   * input: { values: [header, ...rows], config, awards: [header, ...rows], orgMap: [header, ...rows] } (the last two for Award Summary).
+   */
+  function otherTab(tab, input) {
+    var v = input.values || [], hid = hiddenFields(input.config);
+    if (tab === 'Data Quality') v = issues(v, function (n) { return hiddenOn(tab, n, input.config, hid); });
+    v = v.filter(function (r, i) { return i === 0 || r.some(function (x) { return x !== '' && x !== null && x !== undefined; }); });
+    if (v.length < 2) return null;
+    if (tab === 'Award Summary') v = describeAwards(v, input);
+    var head = v[0].map(String), blank = head.map(function (n) { return hiddenOn(tab, n, input.config, hid); });
+    if (!blank.some(Boolean)) return [head].concat(v.slice(1));
+    return [head].concat(v.slice(1).map(function (r) { return r.map(function (x, i) { return blank[i] ? '' : x; }); }));
+  }
+
+  /** Award Summary with the names, co-PIs and status that sit on other tabs. */
+  function describeAwards(v, input) {
+    var s = idx(v[0]), aw = input.awards || [], a = aw.length ? idx(aw[0]) : null, names = orgNames(input.orgMap);
+    var from = function (r, f) { var row = a && a(f) >= 0 ? aw[Number(r[s('Latest Increment Row')]) - 1] : null; return row ? row[a(f)] : ''; };
+    var days = ['First Start', 'Latest End', 'Latest Award Date'].map(s).filter(function (i) { return i >= 0; });
+    return [v[0].concat(['College Name', 'Department Name', 'Co-PIs', 'Status'])].concat(v.slice(1).map(function (r) {
+      r = r.slice();
+      days.forEach(function (i) { if (typeof r[i] === 'number' && r[i] > 0) r[i] = new Date(1899, 11, 30 + Math.floor(r[i])); }); // a formula's date can come as a number
+      return r.concat([names.college[U.text(r[s('College Code')])] || '', names.dept[U.text(r[s('Department Code')])] || '', from(r, 'Co-PIs'), from(r, 'Status')]);
+    }));
+  }
+
+  /** Data Quality has its lists side by side; here they are one list. */
+  function issues(v, hidden) {
+    var out = [['Issue', 'Item', 'Details']];
+    if (v.length < 3) return out;
+    for (var c = 0; c < v[0].length; c++) {
+      var title = U.text(v[0][c]).replace(/ \((\d+|none)\)$/, '');
+      if (!title) continue;
+      var w = 1;
+      while (c + w < v[1].length && U.text(v[1][c + w]) && !U.text(v[0][c + w])) w++;
+      for (var r = 2; r < v.length; r++) {
+        if (U.text(v[r][c]) === '' && (w < 2 || U.text(v[r][c + 1]) === '')) continue;
+        var parts = [];
+        for (var k = 0; k < w; k++) if (!hidden(U.text(v[1][c + k]))) parts.push(U.text(v[1][c + k]) + ': ' + U.text(v[r][c + k]));
+        out.push([title, hidden(U.text(v[1][c])) ? '' : U.text(v[r][c]), parts.join('; ')]);
+      }
+    }
+    return out;
+  }
+
+  function orgNames(om) {
+    var college = {}, dept = {};
+    if (om && om.length) {
+      var o = idx(om[0]);
+      om.slice(1).forEach(function (r) {
+        if (o('College Code') >= 0) college[U.text(r[o('College Code')])] = U.text(r[o('College Name')]);
+        if (o('Department Code') >= 0) dept[U.text(r[o('Department Code')])] = U.text(r[o('Department Name')]);
+      });
+    }
+    return { college: college, dept: dept };
+  }
   var DS_ID = { Awards: 'awards', Submissions: 'submissions', Expenditures: 'expenditures' };
 
   /** Fields marked "Assistant sees = No": { Awards: { PI: true }, ... }. */
@@ -78,10 +195,10 @@ Engine.aicopy = (function () {
   }
 
   /** Which DATA columns are blank on which dataset because a field is hidden; columns hidden everywhere. */
-  function visibility(config) {
+  function visibility(config, cols) {
     var hid = hiddenFields(config), byCol = {};
-    COLUMNS.forEach(function (c) {
-      var src = c.via ? (COLUMNS.filter(function (x) { return x.name === c.via; })[0].src) : c.src;
+    cols.forEach(function (c) {
+      var src = c.via ? (cols.filter(function (x) { return x.name === c.via; })[0].src) : c.src;
       byCol[c.name] = {};
       if (!src) return;
       Object.keys(src).forEach(function (t) { if (hid[t][src[t]]) byCol[c.name][t] = true; });
@@ -98,19 +215,20 @@ Engine.aicopy = (function () {
    * Build the copy.
    * input: { tabs: { Awards|Submissions|Expenditures: [header, ...rows] }, orgMap: [header, ...rows], config, measures,
    *          settings, notes: [[topic, note]], checks: [header, ...rows], monthly: [header, ...rows], madeAt: Date, version }
-   * Returns { data: [header, ...rows], guide: [[...]], counts: { Awards, Submissions, Expenditures, expenditureSource } }.
+   *          others: [{ tab, rows, columns: [names] }] for the other tabs already written to the copy }
+   * Returns { data: [header, ...rows], guide: [[...]], columns, counts: { Awards, Submissions, Expenditures, expenditureSource } }.
    */
   function build(input) {
-    var vis = visibility(input.config);
-    var college = {}, dept = {};
-    var om = input.orgMap || [];
-    if (om.length) {
-      var o = idx(om[0]);
-      om.slice(1).forEach(function (r) {
-        if (o('College Code') >= 0) college[U.text(r[o('College Code')])] = U.text(r[o('College Name')]);
-        if (o('Department Code') >= 0) dept[U.text(r[o('Department Code')])] = U.text(r[o('Department Name')]);
-      });
-    }
+    var res = build_(input, columnsFor(input.config));
+    // An added spending column with a different value on every row would undo the summary: leave such columns out.
+    if (res.data.length * res.data[0].length > MAX_CELLS) res = build_(input, columnsFor(input.config, true));
+    return res;
+  }
+
+  function build_(input, COLUMNS) {
+    var NAMES = COLUMNS.map(function (c) { return c.name; });
+    var vis = visibility(input.config, COLUMNS);
+    var org = orgNames(input.orgMap), college = org.college, dept = org.dept;
     // Spending gets its co-PIs from the award's latest increment, as it does its PI.
     var coPis = {};
     (function (aw) {
@@ -195,15 +313,16 @@ Engine.aicopy = (function () {
         counts[t]++;
       });
     });
-    return { data: [NAMES.slice()].concat(rows), guide: guide(input, vis, counts), counts: counts };
+    return { data: [NAMES.slice()].concat(rows), guide: guide(input, vis, counts, COLUMNS), columns: COLUMNS, counts: counts };
   }
 
   /** How a measure is worked out on DATA, in words, or '' when it is not in the copy. */
-  function recipe(m, measures) {
-    if (TABS.indexOf(m.dataset) < 0) return '';
-    var conds = ['Dataset = ' + m.dataset].concat(Engine.measures.parseFilters(m.filters).map(function (f) { return f.field + ' ' + f.op + ' ' + f.value; }));
-    var where = ' where ' + conds.join(' and ');
-    var year = ' (by Fiscal Year and Fiscal Month)';
+  function recipe(m, measures, others) {
+    var main = TABS.indexOf(m.dataset) >= 0;
+    if (!main && (others || []).indexOf(m.dataset) < 0) return '';
+    var conds = (main ? ['Dataset = ' + m.dataset] : []).concat(Engine.measures.parseFilters(m.filters).map(function (f) { return f.field + ' ' + f.op + ' ' + f.value; }));
+    var where = (main ? '' : ' on the ' + m.dataset + ' tab') + (conds.length ? ' where ' + conds.join(' and ') : '');
+    var year = main ? ' (by Fiscal Year and Fiscal Month)' : m.yearField ? ' (by ' + m.yearField + ')' : ' (as it stood when the copy was made)';
     switch (U.text(m.agg).toLowerCase()) {
       case 'sum': return 'Sum of ' + (m.value || 'Amount') + where + year;
       case 'count': return 'Count of rows' + where + year;
@@ -220,8 +339,8 @@ Engine.aicopy = (function () {
     return [['[section] ' + title], header].concat(rows, [['']]);
   }
 
-  function guide(input, vis, counts) {
-    var s = input.settings || {}, out = [];
+  function guide(input, vis, counts, COLUMNS) {
+    var s = input.settings || {}, out = [], others = input.others || [], names = others.map(function (o) { return o.tab; });
     var made = input.madeAt || new Date();
     var through = {};
     TABS.forEach(function (t) {
@@ -246,19 +365,23 @@ Engine.aicopy = (function () {
       ['DATA rows: Awards', counts.Awards],
       ['DATA rows: Submissions', counts.Submissions],
       ['DATA rows: Expenditures', counts.Expenditures + ' (summarizing ' + counts.expenditureSource + ' Data Hub rows)'],
-      ['How to answer', 'Work numbers out from DATA with SUMIFS / COUNTIFS on the columns named under Measures, always filtering on Dataset. Year to date means Fiscal Month 1 through the latest month with data in the current fiscal year, compared with the same months of earlier years. Reconcile totals with Monthly Summary below.']
+      ['How to answer', 'Work numbers out with SUMIFS / COUNTIFS on the columns named under Measures. Awards, Submissions and Expenditures are on DATA: always filter on Dataset. Every other dataset is on its own tab, listed under Tabs. Year to date means Fiscal Month 1 through the latest month with data in the current fiscal year, compared with the same months of earlier years. Reconcile totals with Monthly Summary below.']
     ]));
     out = out.concat(section('Columns', ['Column', 'Description', 'In this copy'], COLUMNS.map(function (c) {
       var hid = Object.keys(vis.byCol[c.name]);
       return [c.name, c.d, hid.length ? 'Left blank for ' + hid.join(', ') + ' (Assistant sees = No)' : 'Yes'];
     })));
+    var what = {};
+    otherTabs().forEach(function (o) { what[o.tab] = o.d; });
+    out = out.concat(section('Tabs', ['Tab', 'What it holds', 'Rows', 'Columns'], [['DATA', 'Awards, submissions and expenditures, one table.', counts.Awards + counts.Submissions + counts.Expenditures, 'See Columns']]
+      .concat(others.map(function (o) { return [o.tab, what[o.tab] || '', o.rows, o.columns.join('; ')]; }))));
     var ms = input.measures || {};
-    out = out.concat(section('Measures', ['Measure ID', 'Name', 'Description', 'Format', 'Dataset', 'Aggregation', 'Value column', 'Filters', 'Second measure', 'In this copy', 'How to work it out'],
+    out = out.concat(section('Measures', ['Measure ID', 'Name', 'Description', 'Format', 'Dataset', 'Aggregation', 'Value column', 'Filters', 'Second measure', 'In this copy', 'How to work it out', 'Year column'],
       Object.keys(ms).filter(function (id) { return ms[id].on !== false; }).map(function (id) {
-        var m = ms[id], how = recipe(m, ms);
-        if (m.dataset === 'Cost Share') return [id, m.name, m.description, m.format, m.dataset, m.agg, U.text(m.value), m.filters, '', 'No: included in exp_costshare', ''];
+        var m = ms[id], how = recipe(m, ms, names);
+        if (m.dataset === 'Cost Share') return [id, m.name, m.description, m.format, m.dataset, m.agg, U.text(m.value), m.filters, '', 'No: included in exp_costshare', '', ''];
         return [id, m.name, m.description, m.format, m.dataset, m.agg, U.text(m.value).replace(/^=/, ''), m.filters, /^ratio$/i.test(m.agg) ? m.second : '',
-          how ? 'Yes' : 'No: see the dashboard (' + m.dataset + ')', how];
+          how ? 'Yes' : 'No: see the dashboard (' + m.dataset + ')', how, U.text(m.yearField)];
       })));
     out = out.concat(section('Notes', ['Topic', 'Note'], (input.notes || []).filter(function (n) { return n[0]; }).map(function (n) { return [U.text(n[0]), U.text(n[1])]; })));
     var ch = input.checks || [];
@@ -267,6 +390,10 @@ Engine.aicopy = (function () {
     out = out.concat(section('Monthly Summary', mo.length ? mo[0].map(String) : ['Dataset'], mo.slice(1).filter(function (r) { return r[0]; })));
     var hiddenList = [];
     Object.keys(vis.hidden).forEach(function (t) { Object.keys(vis.hidden[t]).forEach(function (f) { hiddenList.push([t, f]); }); });
+    if (input.config) Object.keys(input.config.datasets || {}).forEach(function (id) {
+      var ds = input.config.datasets[id];
+      if (TABS.indexOf(ds.tab) < 0) ds.fields.forEach(function (f) { if (/^n/i.test(U.text(f.assistant))) hiddenList.push([ds.tab, f.name]); });
+    });
     out = out.concat(section('Hidden fields', ['Dataset', 'Field'], hiddenList));
     var w = out.reduce(function (n, r) { return Math.max(n, r.length); }, 1);
     return out.map(function (r) { var x = r.slice(); while (x.length < w) x.push(''); return x; });
@@ -299,5 +426,5 @@ Engine.aicopy = (function () {
     return out;
   }
 
-  return { VERSION: VERSION, COLUMNS: COLUMNS, NAMES: NAMES, build: build, recipe: recipe, hiddenFields: hiddenFields, readGuide: readGuide };
+  return { VERSION: VERSION, COLUMNS: COLUMNS, NAMES: NAMES, otherTabs: otherTabs, otherTab: otherTab, build: build, recipe: recipe, hiddenFields: hiddenFields, readGuide: readGuide };
 })();

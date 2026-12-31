@@ -10,14 +10,20 @@ You answer questions about research administration from the **AI copy** of the i
 
 ## The AI copy
 
-The copy is a spreadsheet named like "<Data Hub name> (AI copy)". It may arrive as an **Excel file (.xlsx)** or as a **Google Sheet**. Both hold the same data, and either is complete: an .xlsx in Knowledge is the copy itself, not a substitute for it. It has two tabs:
+The copy is a spreadsheet named like "<Data Hub name> (AI copy)". It may arrive as an **Excel file (.xlsx)** or as a **Google Sheet**. Both hold the same data, and either is complete: an .xlsx in Knowledge is the copy itself, not a substitute for it. It has these tabs:
 
-- **DATA:** one table. Award increments and proposal submissions are one row each. Expenditures are summarized by award, department, month and cost category. The `Dataset` column says which is which.
+- **DATA:** one table. Award increments and proposal submissions are one row each. Expenditures are summarized by project, fund, department, month and cost category. The `Dataset` column says which is which.
 - **GUIDE:** sections that start with `[section] Name`:
   - **About:** institution, office, contact, when the copy was made, data-through dates.
   - **Columns** and **Measures:** every measure's definition and how it is worked out.
   - **Notes**, **Checks** and **Monthly Summary**.
   - **Hidden fields:** fields the institution keeps from the assistant.
+
+- **Every tab.** The copy holds the rest of the Data Hub too, each on its own tab. GUIDE › Tabs lists them with their columns:
+  - **Award Summary:** one row per award, as it stood when the copy was made: start and end dates, Active, Days Left, Budget, Spent, Unspent, Overspent, Pct Spent, Pace, Financial Status, PI and Co-PIs.
+  - **Projects**, **Status History**, **Status Tracking** (work in progress, with days and targets), **Finished Times** (how long workflows took), **Data Quality** (what needs fixing), **Year-End Snapshots**.
+  - **Org Map**, **Fund List**, **ID List**, **Statuses**, **Types**, **Workflows**, and any dataset the institution added.
+  - A copy with only DATA and GUIDE was made by an older Data Hub: say that today's position isn't in it, and point to the dashboard.
 
 **Choose the route first.** Use the first that applies, and don't try the others:
 
@@ -38,9 +44,10 @@ An .xlsx in Knowledge is the copy. Don't look for a Google Sheet as well. Never 
 1. **Look at what the copy covers:**
    `python scripts/list_measures.py`
    This gives the institution's name and contact, the latest fiscal year and month, the measures, the columns, the notes, any checks that are not OK, and the hidden fields. Use the institution's name; never assume a particular institution. `copy_file` is the file it used.
-2. **Pick the measure** whose definition matches the question. Common ones: `sub_count` / `sub_amount` (proposals submitted, count / dollars), `awd_count` (award increments, for the award types that count), `awd_amount`, `exp_total` (direct + indirect, cost share left out), `exp_direct`, `exp_indirect`, `exp_rate` (effective indirect cost rate), `exp_costshare`, `sub_success` (won ÷ decided), `sub_undecided` (awaiting a decision), `pre_count` (pre-proposals, counted apart), `sub_days`, `awd_median`.
+2. **Pick the measure** whose definition matches the question. Common ones: `sub_count` / `sub_amount` (proposals submitted, count / dollars), `awd_count` (award increments, for the award types that count), `awd_amount`, `exp_total` (direct + indirect, cost share left out), `exp_direct`, `exp_indirect`, `exp_rate` (effective indirect cost rate), `exp_costshare`, `sub_success` (won ÷ decided), `sub_undecided` (awaiting a decision), `pre_count` (pre-proposals, counted apart), `sub_days`, `awd_median`, and for today's position `hl_active` (active awards), `hl_end30` / `hl_end60` / `hl_end90` (ending soon), `hl_budget_active`, `hl_unspent`, `hl_overspent`, `hl_ahead` / `hl_behind` (spending pace), `sl_days` (days to finish a workflow).
    - Use the IDs this copy lists. The institution may have added or changed measures.
-   - A measure marked "No" under "In this copy" (for example active awards or unspent balances) is not in the copy. Say so, and point to the dashboard link from About.
+   - **No measure fits?** Ask your own of any tab: `--measure "count:Projects"`, `"sum:Award Summary:Spent"` or `"median:Finished Times:Days"`, with `--where`. `list_measures.py` lists the tabs and their columns.
+   - A measure marked "No" under "In this copy" is not in the copy. Say so, and point to the dashboard link from About.
 3. **Find exact spellings** for filters and breakdowns:
    `python scripts/list_measures.py --values "Sponsor" --dataset Awards`
 4. **Work the number out:**
@@ -58,7 +65,8 @@ An .xlsx in Knowledge is the copy. Don't look for a Google Sheet as well. Never 
      Earlier years always use the same months, so comparisons are fair.
    - `--fy` picks the fiscal year. The default is the latest year with data. Fiscal years are named by the year they end in. GUIDE › About gives the start month.
    - `--years N` adds the N−1 earlier years for a trend.
-   - `--where` takes any DATA column, with `=`, `<>`, `>`, `>=`, `<` or `<=`. It is repeatable, and every condition must hold.
+   - `--where` takes any column of the tab the measure is on, with `=`, `<>`, `>`, `>=`, `<` or `<=`. It is repeatable, and every condition must hold. `"Co-PIs<>"` means not blank, `"Co-PIs="` means blank, and dates are written `2026-06-30`.
+   - `--share` also gives the percentage of the measure without your filters. "What percentage of active awards have co-PIs?" is `--measure hl_active --where "Co-PIs<>" --share`.
    - `--records N` lists the records behind a number, largest first, for questions like "which awards…".
    - `--chart` draws a PNG when a picture helps: a breakdown or a trend.
 
@@ -93,15 +101,27 @@ An .xlsx in Knowledge is the copy. Don't look for a Google Sheet as well. Never 
 
 The tool works out the totals and checks them. `scripts/verify.py` writes the workbook, only when the person wants it. Read the tool's own description for how to ask. It must work on **every row** of the DATA tab: if it only returns matching passages or a sample, stop and ask the person to attach the copy.
 
-1. **Total everything in one call.** Open the DATA and GUIDE tabs as pandas DataFrames named `DATA` and `GUIDE` the way your tool describes, then run this code unchanged except for the settings lines. It reads the measure's own rule from GUIDE, checks the totals, and prints a short result. Don't explore the file first and don't split this into several calls: opening the file is the slow part.
+1. **Work it out in one call.** Open two tabs as pandas DataFrames, the way your tool describes: `GUIDE`, and the tab the measure is on, named `DATA` in the code. Open only those two, because opening tabs is the slow part. Then run this code unchanged except for the settings lines. It reads the measure's rule from GUIDE, checks the totals, and prints a short result. Don't explore the file first.
+
+   | The question is about | Open as `DATA` |
+   | --- | --- |
+   | Proposals, awards received, spending (`sub_`, `pre_`, `awd_`, `exp_`) | DATA |
+   | Active awards, awards ending soon, budgets, balances, pace (`hl_`) | Award Summary |
+   | How long workflows took (`sl_`) | Finished Times |
+   | Anything else | the tab that holds it: see "Every tab" below |
 
    ```python
    import json, re
-   # Settings. MONTHS: None = every month with data, or (first, last) fiscal month. BY: a DATA column for a breakdown, or None.
-   MEASURE, YEARS, WHERE, BY, MONTHS = 'exp_total', [2026, 2025, 2024], {}, None, None
+   # Settings. YEARS is ignored for a position as of today. WHERE: filters such as ['Research Group=Research', 'Co-PIs<>']. BY: a column for a breakdown, or None.
+   # MONTHS: None = every month with data, or (first, last) fiscal month. SHARE: also give the percentage of the measure without WHERE. RECORDS: list this many rows.
+   MEASURE, YEARS, WHERE, BY, MONTHS = 'exp_total', [2026, 2025, 2024], [], None, None
+   SHARE, RECORDS = False, 0
    WORKBOOK = False  # True only after the person says yes to the workbook
 
    def t(v): return '' if v is None or v != v else str(int(v)) if isinstance(v, float) and v.is_integer() else str(v).strip()
+   def f(v):
+       try: return float(t(v).replace(',', '').replace('$', '') or 0)
+       except ValueError: return 0.0
    guide = [[t(x) for x in r] for r in [list(GUIDE.columns)] + GUIDE.values.tolist()]
    def section(name):
        out, on = [], False
@@ -110,74 +130,102 @@ The tool works out the totals and checks them. `scripts/verify.py` writes the wo
            elif on and any(r): out.append(r)
        return out
    ms = section('Measures'); rules = {r[0]: dict(zip(ms[0], r)) for r in ms[1:]}
-   about = {r[0]: r[1] for r in guide if len(r) > 1}
+   about = {r[0]: r[1] for r in guide if len(r) > 1}; MAIN = ('Awards', 'Submissions', 'Expenditures')
+   if ':' in MEASURE:  # a question of your own: count:TAB, or sum|average|median:TAB:COLUMN
+       kind, tab, column = (MEASURE.split(':', 2) + [''])[:3]
+       rules[MEASURE] = {'Name': MEASURE, 'Description': 'Worked out for this question', 'Dataset': tab, 'Aggregation': kind, 'Value column': column, 'Filters': '', 'In this copy': 'Yes',
+           'Format': 'count' if kind == 'count' else 'money' if re.search('amount|budget|spent|cost', column, re.I) else 'number', 'Year column': 'Fiscal Year' if 'Fiscal Year' in DATA else ''}
    if MEASURE not in rules or not rules[MEASURE]['In this copy'].startswith('Yes'): raise SystemExit('Not in the copy: ' + MEASURE + '. Measures: ' + ', '.join(k for k in rules if rules[k]['In this copy'].startswith('Yes')))
+   rule = rules[MEASURE]; ratio = rule['Aggregation'].lower() == 'ratio'
+   top, bottom = (rule['Value column'], rule['Second measure']) if ratio else (MEASURE, None)
+   ds = rules[top]['Dataset']; main = ds in MAIN; adds = rules[top]['Aggregation'].lower() in ('sum', 'count'); year = 'Fiscal Year' if main else rule.get('Year column', '')
+   if main != ('Dataset' in DATA): raise SystemExit('Open the tab ' + ('DATA' if main else ds) + ' as DATA for this measure.')
+   DATA = DATA[DATA.apply(lambda r: any(t(x) for x in r), axis=1)] if not main else DATA
    text = {}
    def col(c):
-       if c not in text: text[c] = DATA[c].map(t).str.lower()
+       if c not in DATA: raise SystemExit('No column ' + c + '. Columns: ' + ', '.join(DATA.columns))
+       if c not in text: text[c] = DATA[c].map(t)
        return text[c]
-   n = lambda c: DATA[c].map(lambda v: float(t(v).replace(',', '').replace('$', '') or 0))
-   fy, fm, amount = n('Fiscal Year'), n('Fiscal Month'), n('Amount')
-   last = int(fy.max()); lastm = int(fm[fy == last].max())
+   n = lambda c: DATA[c].map(f)
+   now = not year
+   if now: YEARS = [0]
+   fy = n(year) if year else n(DATA.columns[0]) * 0
+   months = year == 'Fiscal Year' and 'Fiscal Month' in DATA
+   fm = n('Fiscal Month') if months else fy * 0 + 1
+   last = int(fy.max()) if main else 0; lastm = int(fm[fy == last].max()) if main else 12
    m1, m2 = MONTHS or (1, lastm if last in YEARS else 12)
-   def where(rule):
+   def split(x):
+       m = re.match(r'\s*(.+?)\s*(<>|>=|<=|=|>|<)\s*(.*?)\s*$', x)
+       if not m: raise SystemExit('Write a filter like Sponsor=NSF, not ' + x)
+       return m.groups()
+   def where(filters):
        ok = (fm >= m1) & (fm <= m2)
-       for f in [x for x in rule.split(';') if x.strip()]:
-           c, op, v = re.match(r'\s*(.+?)\s*(<>|>=|<=|=|>|<)\s*(.*?)\s*$', f).groups()
-           ok &= {'=': lambda: col(c) == v.lower(), '<>': lambda: col(c) != v.lower(), '>': lambda: n(c) > float(v), '<': lambda: n(c) < float(v),
-                  '>=': lambda: n(c) >= float(v), '<=': lambda: n(c) <= float(v)}[op]()
+       for c, op, v in map(split, filters):
+           if op in ('=', '<>'): hit = col(c).str.lower() == v.lower(); ok &= hit if op == '=' else ~hit
+           else:
+               day = re.match(r'\d{4}-\d\d-\d\d$', v); a = col(c).str[:10] if day else n(c); b = v if day else float(v); full = col(c) != ''
+               ok &= full & {'>': a > b, '<': a < b, '>=': a >= b, '<=': a <= b}[op]
        return ok
    def pick(mid, extra):
-       r = rules[mid]; ok = where(r['Filters']) & (col('Dataset') == r['Dataset'].lower())
-       for c, v in extra.items(): ok &= col(c) == str(v).lower()
-       return ok
+       r = rules[mid]; ok = where([x for x in r['Filters'].split(';') if x.strip()] + list(extra))
+       return ok & (col('Dataset') == r['Dataset']) if main else ok
    def total(mid, ok):
        r = rules[mid]; kind = r['Aggregation'].lower()
        if kind == 'count': return int(ok.sum())
-       v = DATA[r['Value column']][ok]; v = v[v.map(t) != ''].astype(float)
+       v = DATA[r['Value column']][ok]; v = v[v.map(t) != ''].map(f)
        return round(float(v.sum() if kind == 'sum' else v.median() if kind == 'median' else v.mean()), 2) if len(v) or kind == 'sum' else None
-   rule = rules[MEASURE]; ratio = rule['Aggregation'].lower() == 'ratio'
-   top, bottom = (rule['Value column'], rule['Second measure']) if ratio else (MEASURE, None)
-   ds = rules[top]['Dataset']; adds = rules[top]['Aggregation'].lower() in ('sum', 'count')
-   def result(y, extra, months):
+   def result(y, extra, monthly, base=()):
        a, b = pick(top, extra) & (fy == y), pick(bottom, extra) & (fy == y) if ratio else None
        r = {'fy': y, 'value': total(top, a)}
        if ratio: r['second'] = total(bottom, b)
-       if months and adds:
-           r['months'] = {str(m): total(top, a & (fm == m)) for m in range(m1, m2 + 1)}
-           if ratio: r['second_months'] = {str(m): total(bottom, b & (fm == m)) for m in range(m1, m2 + 1)}
+       if SHARE and adds and not ratio: r['of_total'] = total(top, pick(top, base) & (fy == y))
+       if monthly and adds:
+           span = range(m1, m2 + 1) if months else [1]
+           r['months'] = {str(m): total(top, a & (fm == m)) for m in span}
+           if ratio: r['second_months'] = {str(m): total(bottom, b & (fm == m)) for m in span}
        return r
-   results, reconcile, unspecified = [], [], {}
-   mo = section('Monthly Summary'); num = lambda x: float(x.replace(',', '').replace('$', '') or 0)
+   results, reconcile, unspecified, records = [], [], {}, []
+   mo = section('Monthly Summary'); tabs = {r[0]: r[2] for r in section('Tabs')}
    for y in YEARS:
        results.append(result(y, WHERE, True))
+       used = pick(top, WHERE) & (fy == y)
        if BY:
-           ok = pick(top, WHERE) & (fy == y)
-           for g in sorted(DATA[BY][ok].map(t).unique()): results.append(dict(result(y, dict(WHERE, **{BY: g}), False), group=g or 'Unspecified'))
-       for c in WHERE:
-           for u in ('Unspecified', ''):
-               v = total(top, pick(top, dict(WHERE, **{c: u})) & (fy == y))
-               if v: unspecified['%s FY%d' % (c, y)] = round(unspecified.get('%s FY%d' % (c, y), 0) + v, 2)
-       all_ = (col('Dataset') == ds.lower()) & (fy == y) & (fm >= m1) & (fm <= m2)
-       s = [dict(zip(mo[0], r)) for r in mo[1:] if r[0] == ds and num(r[1]) == y and m1 <= num(r[2]) <= m2]
-       reconcile.append({'fy': y, 'dataset': ds, 'data_amount': round(float(amount[all_].sum()), 2), 'summary_amount': round(sum(num(r['Amount']) for r in s), 2),
-                         'data_rows': int(n('Data Hub rows')[all_].sum()), 'summary_rows': int(sum(num(r['Rows']) for r in s))})
-   full = {'measure': MEASURE, 'name': rule['Name'], 'definition': rule['Description'], 'format': rule['Format'], 'period': 'Fiscal months %d-%d' % (m1, m2),
-       'filters': ['%s = %s' % f for f in WHERE.items()], 'copy_made': about.get('Made', ''), 'data_through': about.get(ds + ' through', ''), 'contact': about.get('Contact', ''),
-       'complete_groups': bool(BY) and adds, 'unspecified': unspecified, 'results': results, 'reconcile': reconcile}
+           for g in sorted(col(BY)[used].unique()): results.append(dict(result(y, WHERE + [BY + '=' + g], False, [BY + '=' + g]), group=g or 'Unspecified'))
+       for c, op, v in map(split, WHERE):
+           if op == '=' and v and v.lower() != 'unspecified':
+               rest = [x for x in WHERE if split(x)[0] != c]
+               u = sum(total(top, pick(top, rest + [c + '=' + k]) & (fy == y)) or 0 for k in ('Unspecified', '')) if adds else 0
+               if u: unspecified[c + (' FY%d' % y if y else '')] = round(u, 2)
+       if RECORDS:
+           size = next((c for c in (rules[top]['Value column'], 'Amount', 'Budget', 'Days') if c in DATA and c not in ('Proposal ID', 'Proposal Key')), None)
+           part = DATA[used]; part = part.loc[part[size].map(f).sort_values(ascending=False).index] if size else part
+           records += [{c: t(x)[:10] if hasattr(x, 'year') else t(x) for c, x in r.items() if t(x) and c not in ('Dataset', 'Data Hub row', 'Data Hub rows', 'Count', 'Latest Increment Row')} for r in part.head(RECORDS).to_dict('records')]
+       if main:
+           every = (col('Dataset') == ds) & (fy == y) & (fm >= m1) & (fm <= m2)
+           s = [dict(zip(mo[0], r)) for r in mo[1:] if r[0] == ds and f(r[1]) == y and m1 <= f(r[2]) <= m2]
+           reconcile.append({'fy': y, 'dataset': ds, 'data_amount': round(float(n('Amount')[every].sum()), 2), 'summary_amount': round(sum(f(r['Amount']) for r in s), 2),
+                             'data_rows': int(n('Data Hub rows')[every].sum()), 'summary_rows': int(sum(f(r['Rows']) for r in s))})
+       else: reconcile.append({'fy': y, 'dataset': ds, 'data_amount': 0, 'summary_amount': 0, 'data_rows': len(DATA), 'summary_rows': int(f(tabs.get(ds, 0)))})
+   made = about.get('Made', '')
+   full = {'measure': MEASURE, 'name': rule['Name'], 'definition': rule['Description'], 'format': rule['Format'], 'period': 'As of ' + made[:10] if now else 'Fiscal months %d-%d' % (m1, m2) if months else 'By ' + year,
+       'filters': WHERE, 'copy_made': made, 'data_through': about.get(ds + ' through', ''), 'contact': about.get('Contact', ''),
+       'complete_groups': bool(BY) and adds and not ratio, 'unspecified': unspecified, 'results': results, 'reconcile': reconcile}
    if WORKBOOK: print(json.dumps(full).replace("'", '\\u0027'))
    else:
-       bad = [r['fy'] for r in reconcile if abs(r['data_amount'] - r['summary_amount']) >= 0.01 or r['data_rows'] != r['summary_rows']]
+       bad = [r['fy'] or 'now' for r in reconcile if abs(r['data_amount'] - r['summary_amount']) >= 0.01 or r['data_rows'] != r['summary_rows']]
        for r in results:
            d = r.pop('second', 1); r.pop('months', 0); r.pop('second_months', 0)
-           r['value'] = None if r['value'] is None or not d else r['value'] / d if ratio else r['value']
+           if ratio: r['value'] = r['value'] / d if d and r['value'] is not None else None
+           if r.get('of_total'): r['share'] = '%.1f%%' % (100 * r['value'] / r['of_total'])
        del full['reconcile'], full['complete_groups']
-       print(json.dumps(dict(full, checks='FAIL for FY %s' % bad if bad else 'PASS')))
+       print(json.dumps(dict(full, checks='FAIL for %s' % bad if bad else 'PASS', **({'records': records} if RECORDS else {}))))
    ```
 
-   - Common measures: `exp_total`, `exp_direct`, `exp_indirect`, `exp_rate`, `awd_amount`, `awd_count`, `sub_count`, `sub_amount`, `sub_success`, `sub_undecided`. If the ID is wrong, the code lists the ones in the copy.
-   - "Research" expenditures or awards: `WHERE = {'Research Group': 'Research'}`. If a filter finds nothing, list that column's values and use the exact spelling.
-   - For an ordinary question, ask for the year and the two before it. For a year still in progress, every year uses the same months.
+   - Common measures: `exp_total`, `exp_direct`, `exp_indirect`, `exp_rate`, `awd_amount`, `awd_count`, `sub_count`, `sub_amount`, `sub_success`, `sub_undecided`, `hl_active`, `hl_end90`, `hl_budget_active`, `hl_unspent`, `hl_behind`, `sl_days`. If the ID is wrong, the code lists the ones in the copy.
+   - **Percentages:** set `SHARE = True`. "What percentage of active awards have co-PIs?" is `MEASURE = 'hl_active'`, `WHERE = ['Co-PIs<>']`, `SHARE = True`. `Column<>` means "not blank" and `Column=` means "blank".
+   - **No measure fits:** ask your own, such as `count:Projects`, `sum:Award Summary:Spent` or `median:Finished Times:Days`, with `WHERE`. Dates are written `2026-06-30`. Awards, Submissions and Expenditures are on DATA: `count:Awards`.
+   - "Research" expenditures or awards: `WHERE = ['Research Group=Research']`. If a filter finds nothing, list that column's values and use the exact spelling.
+   - For an ordinary question about a year, ask for that year and the two before it. For a year still in progress, every year uses the same months.
    - If your tool takes questions or SQL instead of Python, get the same figures from it, following the measure's Filters on GUIDE.
 2. **Reply in the chat** as in step 6 above, using the printed numbers, and end with the bold question. Don't run `verify.py` yet and don't build a workbook.
    - If `unspecified` isn't empty, say how much couldn't be classified (for example spending on projects not linked to an award), because the filtered number may be low by up to that much.
@@ -200,7 +248,7 @@ The tool works out the totals and checks them. `scripts/verify.py` writes the wo
 - **Zero may mean missing.** If a whole kind of data is zero or blank (for example cost share), say the copy has none for the period. Don't say the institution had none.
 - **Individuals:** answer about PIs and co-PIs only with their projects and the measures in the copy, such as totals and counts. Don't speculate about a person's performance.
 - **Stale copy:** if `copy_made` is more than two days old, say when the copy was made and that newer data may exist.
-- **Out of scope:** questions the copy can't answer, such as negotiation status or individual budgets, go to the dashboard (About › Dashboard) or the office contact.
+- **Out of scope:** questions the copy can't answer, such as documents or individual budget lines, go to the dashboard (About › Dashboard) or the office contact.
 
 ## If a script stops with a message
 

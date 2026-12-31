@@ -99,7 +99,7 @@ It may also draw a chart when one helps.
 What the assistant can't do:
 
 - It answers from the **AI copy**, which is refreshed each morning. Today's changes appear tomorrow.
-- **Today's position** (active awards, unspent balances, service levels) isn't in the AI copy. For those, it points you to the dashboard.
+- **Today's position** (active awards, days left, balances, service levels) is as of the morning the AI copy was made. The answer gives the date.
 - **Co-PIs:** a project's dollars are its full amount, not one person's share. Totals for different people overlap, so don't add them together. The dashboard counts by lead PI only.
 - Some fields may be kept from it by your office, for example PI names. It will say so rather than guess.
 - It won't estimate. If a number can't be worked out from the data, it says so.

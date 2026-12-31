@@ -225,7 +225,7 @@ The pages always show live numbers, so a correction in a source system changes p
 The assistant answers questions in plain English from the AI copy, and checks every number against the Data Hub's monthly totals. After each answer it offers a workbook that shows how the number was worked out.
 
 1. **The AI copy.** It is written after each load, next to the workbook, as "*Workbook name* (AI copy)". Its link is on **Settings › AI copy file**. To write it now: **Data Hub › Write the AI copy now**.
-2. **Choose what the assistant can see.** On the Data Dictionary, set **Assistant sees** to **No** for any field to keep out, for example PI or Co-PIs. The next AI copy leaves it blank.
+2. **Choose what the assistant can see.** On the Data Dictionary, set **Assistant sees** to **No** for any field to keep out, for example PI or Co-PIs. The next AI copy leaves it blank on every tab. The copy holds everything else in the Data Hub: every award, proposal and expenditure, each award's position today, projects, status history, service levels, data quality, the reference lists, and any columns or datasets you added.
 3. **Upload the skill/plugin.**: Upload `data-hub-assistant.zip` from the release to your "skills" or "plugins" area. Your AI system may require the `data-hub-assistant` skill to be saved as either a .zip or a .skill file before you can upload it.
 4. **Give it the AI copy.** Use either way; both work the same:
    - **Google Drive:** connect a Google account that can open the AI copy.

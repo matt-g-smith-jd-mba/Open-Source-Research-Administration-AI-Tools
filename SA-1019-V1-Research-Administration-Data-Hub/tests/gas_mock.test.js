@@ -216,9 +216,19 @@ test('a full load runs as a resumable job and writes every row and formula', () 
     assert.ok(data.getLastRow() > 100, 'DATA rows');
     assert.ok(guide.cells.some(r => r[0].v === '[section] Measures'), 'GUIDE has measures');
     assert.ok(!copies[0].map.Sheet1, 'no stray Sheet1');
+    for (const t of ['Award Summary', 'Projects', 'Status History', 'Finished Times', 'Org Map', 'Statuses', 'Types', 'Workflows']) {
+      assert.ok(copies[0].map[t] && copies[0].map[t].getLastRow() > 1, t + ' is in the AI copy');
+      assert.ok(!copies[0].map[t].cells.some(r => r.some(x => x.f)), t + ' holds values only');
+    }
+    assert.equal(copies[0].map['Status History'].getLastRow(), book.map['Status History'].getLastRow());
+    assert.ok(guide.cells.some(r => r[0].v === 'Award Summary' && /Co-PIs/.test(r[3].v)), 'GUIDE lists the tabs and their columns');
     const settings = book.map.Settings.cells.map(r => r.map(x => x.v));
     assert.ok(settings.some(r => r[0] === 'AI copy file' && /COPY0/.test(r[1])), 'AI copy link on Settings');
     env.ctx.writeAiCopy_();
+    let again = vm.runInContext('startAiCopy_()', env.ctx);
+    while (!again.done) again = vm.runInContext('runJob_()', env.ctx);
+    assert.match(again.message, /^AI copy written/);
+    assert.ok(copies[0].map.DATA && copies[0].map['Award Summary'], 'written again on its own');
     assert.equal(Object.keys(env.ctx.__created).length, 1, 'the next write reuses the same file');
   }
 });

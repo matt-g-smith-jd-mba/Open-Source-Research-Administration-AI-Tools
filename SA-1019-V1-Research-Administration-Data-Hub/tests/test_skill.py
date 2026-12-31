@@ -25,6 +25,10 @@ def make_copy(folder):
     g = wb.create_sheet('GUIDE')
     for r in j['guide']:
         g.append(r)
+    for name, rows in j['tabs'].items():
+        t = wb.create_sheet(name)
+        for r in rows:
+            t.append([conv(v) for v in r])
     p = os.path.join(folder, 'Example Data Hub (AI copy).xlsx')
     wb.save(p)
     return p
@@ -65,7 +69,7 @@ class SkillTest(unittest.TestCase):
 
     def test_not_in_copy(self):
         with self.assertRaises(SystemExit):
-            hub.Measure(self.copy, 'hl_active')
+            hub.Measure(self.copy, 'cs_file')
 
     def test_answer_workbook(self):
         j = self.run_answer('--measure', 'awd_amount', '--years', '2', '--by', 'college', '--workbook')
@@ -158,6 +162,25 @@ class SkillTest(unittest.TestCase):
         g['results'][2]['value'] = 4
         self.assertEqual(self.verify(g)['checks'], 'FAIL')
 
+    def test_other_tabs(self):
+        v = lambda *a: self.run_answer(*a)['results'][0]  # noqa: E731
+        self.assertEqual(v('--measure', 'hl_active')['value'], 3)
+        self.assertEqual(v('--measure', 'hl_end30')['value'], 1)
+        r = self.run_answer('--measure', 'hl_active', '--where', 'Co-PIs<>', '--share', '--workbook')   # active awards with a co-PI
+        self.assertEqual((r['results'][0]['value'], r['results'][0]['of_total'], r['results'][0]['share_formatted']), (2, 3, '66.7%'))
+        self.assertIn('As of 2026-12-28', r['period'])
+        self.assertEqual(r['reconciliation'], 'PASS')
+        self.assertEqual(v('--measure', 'hl_unspent', '--fy', '2026')['value'], 10)            # by the year the award ended
+        self.assertEqual(v('--measure', 'sl_days', '--period', 'full')['value'], 15)
+        self.assertEqual(v('--measure', 'sum:Award Summary:Budget', '--where', 'Latest End<=2027-06-30')['value'], 110)
+        by = self.run_answer('--measure', 'count:Award Summary', '--by', 'Pace', '--where', 'Active=Yes')['results']
+        self.assertEqual({x['group']: x['value'] for x in by}, {'Behind': 2, 'Ahead': 1})
+        rec = self.run_answer('--measure', 'hl_active', '--records', '2')['records']
+        self.assertEqual([x['Proposal Key'] for x in rec], ['P3', 'P1'])
+        self.assertEqual(self.people('--person', 'Dee Kim')['projects'][0]['Active (now)'], 'Yes')
+        with self.assertRaises(subprocess.CalledProcessError):
+            self.run_answer('--measure', 'count:Nowhere')
+
     def test_no_workbook_unless_asked(self):
         d = tempfile.mkdtemp()
         for script, args in (('answer.py', ['--measure', 'awd_amount']), ('people.py', ['--person', 'Ann Lee'])):
@@ -182,36 +205,51 @@ class SkillTest(unittest.TestCase):
         with open(os.path.join(ROOT, 'skill', 'data-hub-assistant', 'SKILL.md'), encoding='utf-8') as f:
             code = re.search(r'```python\n(.*?)```', f.read(), re.S).group(1)
         code = '\n'.join(x[3:] if x.startswith('   ') else x for x in code.split('\n'))
-        data, tried = pd.read_excel(self.path, sheet_name='DATA'), 0
+        tried = 0
+
+        def run(guide, measure, years, where, extra=(), book=False):
+            m = self.copy.measures.get(measure, {})
+            ds = m.get('Dataset') or measure.split(':')[1]
+            data = pd.read_excel(self.path, sheet_name='DATA' if ds in hub.MAIN else ds)
+            src = re.sub(r'^MEASURE, YEARS.*$', lambda _: 'MEASURE, YEARS, WHERE, BY, MONTHS = %r, %r, %r, %r, None' % (measure, years, where, dict(extra).get('by')), code, flags=re.M)
+            for old, new in [('SHARE, RECORDS = False, 0', 'SHARE, RECORDS = %r, %r' % (dict(extra).get('share', False), dict(extra).get('records', 0)))] + ([('WORKBOOK = False', 'WORKBOOK = True')] if book else []):
+                self.assertEqual(src.count(old), 1)
+                src = src.replace(old, new)
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                exec(src, {'DATA': data, 'GUIDE': guide})
+            if book:
+                self.assertNotIn("'", out.getvalue())   # safe inside single quotes
+            return json.loads(out.getvalue())
+
         for header in (0, None):                      # tools read GUIDE with or without a header row
             guide = pd.read_excel(self.path, sheet_name='GUIDE', header=header)
             for mid in self.copy.measures:
                 try:
-                    m = hub.Measure(self.copy, mid)
+                    v = hub.prepare(self.copy, mid)
+                    m = hub.Measure(v, mid)
                 except SystemExit:
                     continue
-                for fy, last in ((2027, 3), (2026, 12)):
-                    for where in ({}, {'College Code': 'C2'}):
-                        line = 'MEASURE, YEARS, WHERE, BY, MONTHS = %r, [%d], %r, None, None' % (mid, fy, where)
-                        src = re.sub(r'^MEASURE, YEARS.*$', lambda _: line, code, flags=re.M)
-                        self.assertIn('\nWORKBOOK = False', src)
-                        printed = []
-                        for run in (src, src.replace('\nWORKBOOK = False', '\nWORKBOOK = True')):
-                            out = io.StringIO()
-                            with contextlib.redirect_stdout(out):
-                                exec(run, {'DATA': data.copy(), 'GUIDE': guide})
-                            printed.append(json.loads(out.getvalue()))
-                        short, j = printed
+                for fy in (2027, 2026):
+                    for where in ([], ['College Code=C2']):
+                        if where and 'College Code' not in v.col:
+                            continue
+                        y, m1, m2, _ = v.period('ytd' if fy == 2027 else 'full', fy)
+                        want = m.compute([('Fiscal Year', '=', y), ('Fiscal Month', '>=', m1), ('Fiscal Month', '<=', 12 if m.dataset not in hub.MAIN else m2)] + [f for w in where for f in hub.parse_filters(w)])
+                        short, j = run(guide, mid, [fy], where), run(guide, mid, [fy], where, book=True)
                         self.assertEqual(short['checks'], 'PASS', (mid, fy))
                         self.assertNotIn('reconcile', short)
-                        r = j['results'][0]
-                        got = (r['value'] / r['second'] if r['second'] else None) if 'second' in r else r['value']
-                        want = m.compute([('Fiscal Year', '=', fy), ('Fiscal Month', '<=', last)] + [(k, '=', v) for k, v in where.items()])
-                        self.assertAlmostEqual(got or 0, want or 0, 2, (mid, fy, where))
                         self.assertAlmostEqual(short['results'][0]['value'] or 0, want or 0, 4, (mid, fy, where))
-                        self.assertNotIn("'", out.getvalue())   # safe inside single quotes
-                        self.assertEqual(self.verify(j)['checks'] == 'FAIL', False, (mid, fy))
+                        self.assertNotEqual(self.verify(j)['checks'], 'FAIL', (mid, fy))
                         tried += 1
+        j = run(guide, 'hl_active', [], ['Co-PIs<>'], {'share': True})['results'][0]
+        self.assertEqual((j['value'], j['of_total'], j['share']), (2, 3, '66.7%'))
+        k = self.verify(run(guide, 'hl_active', [], ['Co-PIs<>'], {'share': True}, book=True))
+        self.assertEqual((k['checks'], k['results'][0]['share'], k['results'][0]['fiscal_year']), ('PASS', '66.7%', 'As of now'))
+        j = run(guide, 'sum:Award Summary:Budget', [], ['Latest End<=2027-06-30'], {'by': 'Active', 'records': 5})
+        self.assertEqual([x['value'] for x in j['results']], [110, 50, 60])
+        self.assertEqual([x['Proposal Key'] for x in j['records']], ['P2', 'P4'])
+        self.assertEqual(run(guide, 'count:Awards', [2027], [])['results'][0]['value'], 3)
         self.assertGreater(tried, 40)
 
     def test_ratio_and_records(self):

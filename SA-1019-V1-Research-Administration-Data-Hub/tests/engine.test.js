@@ -402,32 +402,51 @@ test('AI copy: DATA rows, summarized spending, hidden fields and GUIDE', () => {
   const A = E.aicopy;
   const config = E.dictionary.parse(E.dictionary.templateRows({}));
   config.datasets.awards.fields.forEach(f => { if (f.name === 'PI') f.assistant = 'No'; });
-  const awards = [['Proposal ID', 'PI', 'Sponsor', 'Award Date', 'Amount', 'Proposal Key', 'Fiscal Year', 'Fiscal Month', 'Department Code', 'College Code', 'Is NCE'],
-    ['P1', 'Ada', 'NSF', new Date(2026, 7, 3), 100, 'P1', 2027, 2, 'D1', 'C1', 'No'],
-    ['P2', 'Bo', 'NIH', new Date(2026, 8, 3), 0, 'P2', 2027, 3, 'D1', 'C1', 'Yes']];
+  const awards = [['Proposal ID', 'PI', 'Sponsor', 'Award Date', 'Amount', 'Proposal Key', 'Fiscal Year', 'Fiscal Month', 'Department Code', 'College Code', 'Is NCE', 'End Date', 'Co-PIs', 'Status'],
+    ['P1', 'Ada', 'NSF', new Date(2026, 7, 3), 100, 'P1', 2027, 2, 'D1', 'C1', 'No', new Date(2028, 5, 30), 'Cy Fox', 'Open'],
+    ['P2', 'Bo', 'NIH', new Date(2026, 8, 3), 0, 'P2', 2027, 3, 'D1', 'C1', 'Yes', '', '', 'Closed']];
   const exp = [['Project Number', 'Cost Category', 'Period', 'Amount', 'Proposal Key', 'Fiscal Year', 'Fiscal Month', 'Department Code', 'College Code', 'Cost Group', 'Is Cost Share'],
-    ['X1', 'Salaries', new Date(2026, 7, 1), 10, 'P1', 2027, 2, 'D1', 'C1', 'Direct', 'No'],
+    ['X1', 'Salaries', new Date(2026, 7, 1), 4, 'P1', 2027, 2, 'D1', 'C1', 'Direct', 'No'],
+    ['X1', 'Salaries', new Date(2026, 7, 1), 6, 'P1', 2027, 2, 'D1', 'C1', 'Direct', 'No'],
     ['X2', 'Salaries', new Date(2026, 7, 1), 5, 'P1', 2027, 2, 'D1', 'C1', 'Direct', 'No'],
     ['X1', 'F&A', new Date(2026, 7, 1), 4, 'P1', 2027, 2, 'D1', 'C1', 'Indirect', 'No']];
   const org = [['Department Code', 'Department Name', 'College Code', 'College Name'], ['D1', 'Physics', 'C1', 'Science']];
-  const res = A.build({ tabs: { Awards: awards, Submissions: [], Expenditures: exp }, orgMap: org, config, measures: E.measures.defaults(),
+  // The other tabs. PI is hidden on Awards, so it is blank on every tab, Projects included.
+  const sum = [['Proposal Key', 'Latest Increment Row', 'PI', 'College Code', 'Department Code', 'Active'], ['P1', 2, 'Ada', 'C1', 'D1', 'Yes'], ['', '', '', '', '', '']];
+  const summary = A.otherTab('Award Summary', { values: sum, config, awards, orgMap: org });
+  same(summary, [['Proposal Key', 'Latest Increment Row', 'PI', 'College Code', 'Department Code', 'Active', 'College Name', 'Department Name', 'Co-PIs', 'Status'],
+    ['P1', 2, '', 'C1', 'D1', 'Yes', 'Science', 'Physics', 'Cy Fox', 'Open']]);
+  same(E.util.iso(A.otherTab('Award Summary', { values: [['Proposal Key', 'Latest End'], ['P1', 46203]], config, awards: [], orgMap: [] })[1][1]), '2026-06-30');
+  same(A.otherTab('Projects', { values: [['Project Number', 'PI'], ['X1', 'Ada']], config }), [['Project Number', 'PI'], ['X1', '']]);
+  same(A.otherTab('Data Quality', { values: [['Unlinked (1)', '', '', 'Gone (none)', 'Both (1)', ''], ['Project Number', 'Amount', '', 'Kind', 'PI', 'Note'], ['X9', 5, '', '', 'Ada', 'n']], config }),
+    [['Issue', 'Item', 'Details'], ['Unlinked', 'X9', 'Project Number: X9; Amount: 5'], ['Both', '', 'Note: n']]);
+  same(A.otherTab('Fund List', { values: [['Fund Code']], config }), null);
+  assert.ok(A.otherTabs().some(o => o.tab === 'Status History'));
+  const others = [{ tab: 'Award Summary', rows: 1, columns: summary[0] }];
+  const res = A.build({ tabs: { Awards: awards, Submissions: [], Expenditures: exp }, orgMap: org, config, measures: E.measures.defaults(), others,
     settings: { institutionName: 'Example U', fyStartMonth: 7 }, notes: [['Topic', 'A note']], checks: [['ID', 'Check', 'Status'], ['c1', 'Rows', 'OK']],
     monthly: [['Dataset', 'Fiscal Year'], ['Awards', 2027]], madeAt: new Date(2026, 11, 28, 6, 5) });
   const H = res.data[0], c = n => H.indexOf(n);
-  same(res.counts.Awards, 2); same(res.counts.Expenditures, 2); same(res.counts.expenditureSource, 3);
+  same(res.counts.Awards, 2); same(res.counts.Expenditures, 3); same(res.counts.expenditureSource, 4);
   const a1 = res.data[1];
   same([a1[c('Dataset')], a1[c('Data Hub row')], a1[c('PI')], a1[c('Sponsor')], a1[c('College Name')], a1[c('Department Name')], a1[c('Count')]],
     ['Awards', 2, '', 'NSF', 'Science', 'Physics', 1]);
   same(res.data[2][c('Count')], 0);
-  const sal = res.data.filter(r => r[c('Dataset')] === 'Expenditures' && r[c('Cost Category')] === 'Salaries')[0];
-  same([sal[c('Amount')], sal[c('Data Hub rows')]], [15, 2]);
+  // Spending: one row per project, month and category; the same project's rows are added together.
+  const sal = res.data.filter(r => r[c('Dataset')] === 'Expenditures' && r[c('Cost Category')] === 'Salaries').map(r => [r[c('Project Number')], r[c('Amount')], r[c('Data Hub rows')]]);
+  same(sal, [['X1', 10, 2], ['X2', 5, 1]]);
+  same(E.util.iso(res.data[1][c('End Date')]), '2028-06-30');
   const g = A.readGuide(res.guide);
   same(g.About.filter(r => r[0] === 'Institution')[0][1], 'Example U');
   const m = g.Measures, mh = m[0];
   const rate = m.filter(r => r[0] === 'exp_rate')[0];
   same(rate[mh.indexOf('In this copy')], 'Yes');
   assert.ok(/exp_indirect divided by exp_direct/.test(rate[mh.indexOf('How to work it out')]));
-  assert.ok(/^No/.test(m.filter(r => r[0] === 'hl_active')[0][mh.indexOf('In this copy')]));
+  const act = m.filter(r => r[0] === 'hl_active')[0];
+  same([act[mh.indexOf('In this copy')], act[mh.indexOf('Year column')]], ['Yes', '']);
+  assert.match(act[mh.indexOf('How to work it out')], /on the Award Summary tab where Active = Yes \(as it stood/);
+  assert.ok(/^No/.test(m.filter(r => r[0] === 'sl_days')[0][mh.indexOf('In this copy')]), 'no Finished Times tab in this copy');
+  same(g.Tabs.map(r => r[0]), ['Tab', 'DATA', 'Award Summary']);
   same(g['Hidden fields'].slice(1).map(r => r.slice(0, 2)), [['Awards', 'PI']]);
   assert.ok(/Left blank for Awards/.test(g.Columns.filter(r => r[0] === 'PI')[0][2]));
 });

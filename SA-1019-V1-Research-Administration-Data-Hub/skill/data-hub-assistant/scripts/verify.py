@@ -12,6 +12,7 @@ the rows; this script needs no file, only those totals.
              value: the total from its own query. months: the same total by Fiscal Month, from a second query.
              A ratio gives the numerator as value and the denominator as second. group: for a breakdown.
              Give one result with no group for each year, too: the groups are checked against it.
+  of_total   on a result: the same total without the person's filters, to give a share
   unspecified  {"Research Group FY2026": 1}: amounts the filter could not classify, to report beside the answer
   complete_groups  true when results holds every group (not a top 10)
   reconcile  [{"fy": 2026, "dataset": "Expenditures", "data_amount": 1, "summary_amount": 1, "data_rows": 1, "summary_rows": 1}]
@@ -106,7 +107,7 @@ def main(argv=None):
         if v is None and 'value' not in r:
             raise SystemExit('Result %d has no value.' % i)
         if v is None:                      # nothing to work out, such as a median with no records
-            ans.append([fy, group or 'All', 'No data'])
+            ans.append([fy or 'As of now', group or 'All', 'No data'])
             out.append({'fiscal_year': fy, 'group': group or 'All', 'value': None, 'formatted': hub.fmt(None, kind)})
             continue
         bym, bys = r.get('months') or {}, r.get('second_months') or {}
@@ -115,7 +116,7 @@ def main(argv=None):
             for c in (4, 5):
                 months.cell(months.max_row, c).number_format = part
         n = ans.max_row + 1
-        label = group or 'All'
+        label, fy = group or 'All', fy or 'As of now'
         final = (v / s if s else None) if ratio else v
         ans.append([fy, label, v, s if ratio else '', '=IF(D%d=0,"",C%d/D%d)' % (n, n, n) if ratio else '=C%d' % n,
                     '=SUMIFS(Months!$D:$D,Months!$A:$A,%d)' % i if bym else '', '=IF(ABS(C%d-F%d)<0.01,"PASS","FAIL")' % (n, n) if bym else 'NOT CHECKED'])
@@ -130,16 +131,25 @@ def main(argv=None):
         else:
             totals[fy] = v
         out.append({'fiscal_year': fy, 'group': label, 'value': final, 'formatted': hub.fmt(final, kind)})
+        if r.get('of_total') is not None:
+            tot = number(r['of_total'], 'of_total')
+            ans.append([fy, label + ', share of the total', v, tot, '=IF(D%d=0,"",C%d/D%d)' % ((n + 1,) * 3), '', ''])
+            for c, f in ((3, part), (4, part), (5, '0.0%')):
+                ans.cell(n + 1, c).number_format = f
+            out[-1]['share'] = hub.fmt(v / tot if tot else None, 'percent')
     if d.get('complete_groups'):
         for fy in sums:
             check('Groups add up to the total', fy, sums[fy], totals.get(fy), part)
     rec = d.get('reconcile') or []
     for r in rec:
-        ds, fy = hub.text(r.get('dataset')), r.get('fy')
+        ds, fy = hub.text(r.get('dataset')), r.get('fy') or 'As of now'
+        if ds not in hub.MAIN:
+            check('%s: rows read against the rows the Data Hub wrote' % ds, fy, number(r.get('data_rows'), 'data_rows'), number(r.get('summary_rows'), 'summary_rows'), FORMATS['count'])
+            continue
         check('%s: DATA amount against the Data Hub\'s Monthly Summary' % ds, fy, number(r.get('data_amount'), 'data_amount'), number(r.get('summary_amount'), 'summary_amount'), FORMATS['money'])
         check('%s: DATA rows against the Data Hub\'s Monthly Summary' % ds, fy, number(r.get('data_rows'), 'data_rows'), number(r.get('summary_rows'), 'summary_rows'), FORMATS['count'])
     years = {x['fiscal_year'] for x in out}
-    for fy in sorted(years - {int(number(r.get('fy'), 'fy')) for r in rec}):
+    for fy in sorted(years - {r.get('fy') or 'As of now' for r in rec}, key=str):
         check('DATA against the Data Hub\'s Monthly Summary', fy, None, None, FORMATS['money'])
     overall = 'FAIL' if 'FAIL' in status else 'NOT FULLY CHECKED' if 'NOT CHECKED' in status else 'PASS'
     last = checks.max_row

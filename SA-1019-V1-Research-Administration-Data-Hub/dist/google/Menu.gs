@@ -178,6 +178,7 @@ function menuWriteAiCopy() {
   const ui = SpreadsheetApp.getUi();
   if (readJob_()) { ui.alert('A load or refresh is running. The AI copy is written when it finishes.'); return; }
   SpreadsheetApp.getActive().toast('Writing the AI copy… this can take a few minutes.', 'Data Hub', 30);
-  const r = writeAiCopy_(readConfig_());
-  ui.alert('AI copy written: ' + r.rows.toLocaleString('en-US') + ' rows.\n\n' + r.url + '\n\nShare it, view only, with the people or assistant who use it. The link is also on Settings › AI copy file.');
+  const res = startAiCopy_();
+  if (!res.done) { ui.alert(res.message.replace('loading', 'writing the AI copy')); return; }
+  ui.alert(res.message + '\n\n' + readConfig_().settings.aiCopyFile + '\n\nShare it, view only, with the people or assistant who use it. The link is also on Settings › AI copy file.');
 }

@@ -23,7 +23,7 @@ that answers questions, with a verification workbook on request.
 | Set up panel | Branding, fiscal year, export folders and presets, Org Map, first load, daily schedule. |
 | Statuses document | Which statuses and types count, what is open, closed, won or not won, and the target for each step. One spreadsheet you own, made from `templates/Statuses template.xlsx`. Rules can start and end on a date, so a change never rewrites the past. |
 | Dashboard | A web app published from your copy (Deploy › New deployment is the one manual step). |
-| AI copy + skill | A small two-tab copy of the data and an Agent Skill that reads it. |
+| AI copy + skill | A values-only copy of the Data Hub's data and an Agent Skill that reads it. You choose which fields it leaves out. |
 | Your own data | New datasets, columns, measures and charts are added on the Data Dictionary, Measures and Charts tabs, with no code. |
 
 ## Repository layout

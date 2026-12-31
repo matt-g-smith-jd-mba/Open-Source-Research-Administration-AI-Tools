@@ -742,10 +742,24 @@ A copy with values only, written after each load for the Data Hub Assistant. Sha
 
 | Tab | What it holds |
 |---|---|
-| DATA | One table of awards, submissions and spending. Spending is added up by award, department, month, cost category and cost share. |
-| GUIDE | What each column and measure means, the notes, the checks and the monthly totals. |
+| DATA | One table of awards, submissions and spending. Spending is added up by project, fund, department, month, cost category and cost share. Columns you add on the Data Dictionary come too. |
+| GUIDE | What each tab, column and measure means, the notes, the checks and the monthly totals. |
+| Award Summary | One row per award, with its position when the copy was made: dates, Active, days left, budget, spent, balance, pace, financial status, PI and co-PIs. It holds every award loaded, including those from before the first fiscal year. |
+| Projects | One row per project in the financial system, with the award it belongs to. |
+| Status History | Every status of every proposal and award, with its date. |
+| Status Tracking | Records in a timed workflow now: where each one is, for how many days, and whether it is over its target. |
+| Finished Times | How long finished workflows and steps took. Level = Whole workflow or Step. |
+| Data Quality | What the Data Hub found to fix: one row per item, with the kind of problem under Issue. |
+| Year-End Snapshots | Figures as they stood when a year end was saved. |
+| ID List | Which proposal each award number belongs to. |
+| Org Map | Departments and the college each belongs to today. |
+| Fund List | Fund codes, and which are cost share. |
+| Statuses | What each status means and whether it counts, from the Statuses document. |
+| Types | What each award and submission type counts as, from the Statuses document. |
+| Workflows | The steps that are timed, their teams and targets, from the Statuses document. |
+| Datasets you add | Each on a tab of its own. |
 
-It starts at the first loaded fiscal year. Today's position (active awards, pace, balances and service levels) isn't in it. Fields marked **No** under **Assistant sees** are left blank.
+DATA starts at the first loaded fiscal year. Today's position (active awards, days left, pace, balances and service levels) is as of when the copy was made. A tab with nothing on it is left out. A field marked **No** under **Assistant sees** is left blank. If it is hidden on Awards, Submissions or Expenditures, it is blank on every tab.
 
 ## 5. Every measure
 

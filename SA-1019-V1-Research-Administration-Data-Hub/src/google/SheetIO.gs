@@ -409,7 +409,7 @@ function startLoad_(datasetIds, opts) {
     derivedSteps_(cfg).forEach(st => steps.push(st));
     steps.push({ kind: 'quality' });
     // No AI copy for made-up sample data (the template): it starts with the first load of real exports.
-    if (!opts.sample && !(cfg.settings.sampleData && !replacingSample) && !/^n/i.test(String(cfg.settings.aiCopy || 'Yes'))) steps.push({ kind: 'aicopy' });
+    if (!opts.sample && !(cfg.settings.sampleData && !replacingSample) && !/^n/i.test(String(cfg.settings.aiCopy || 'Yes'))) steps.push({ kind: 'aicopytabs', at: 0 }, { kind: 'aicopy' });
     steps.push({ kind: 'finish' });
     const job = { started: Date.now(), refreshOnly: !!opts.refreshOnly, datasets: Object.keys(files), files: files, force: !!opts.force, sample: !!opts.sample, replacingSample: replacingSample, steps: steps, i: 0, notes: [] };
     saveJob_(job);
@@ -460,7 +460,7 @@ function runJob_() {
       saveJob_(job);
     }
     clearJob_();
-    return { done: true, progress: 100, message: (job.refreshOnly ? 'Refresh finished. ' : 'Load finished. ') + job.notes.join(' ') };
+    return { done: true, progress: 100, message: (job.copyOnly ? '' : job.refreshOnly ? 'Refresh finished. ' : 'Load finished. ') + job.notes.join(' ') };
   } catch (e) {
     restoreBackups_(job);
     clearJob_();
@@ -728,9 +728,18 @@ function runStep_(job, step, ctx, t0) {
       writeQuality_(cfg);
       return true;
     }
+    case 'aicopytabs': {
+      // The copy's other tabs, one each time this step runs; the job is saved after each, and carries on in a new run when time is short.
+      const list = Engine.aicopy.otherTabs().map(o => o.tab), name = list[step.at];
+      job.copyTabs = job.copyTabs || [];
+      try { if (writeAiCopyTab_(cfg, name)) job.copyTabs.push(name); }
+      catch (e) { job.notes.push('AI copy REVIEW: the ' + name + ' tab was not written (' + e.message + ').'); log_('AI copy', name + ': ' + e.message, 'REVIEW'); }
+      return ++step.at >= list.length;
+    }
     case 'aicopy': {
+      if (!job.copyTabs) { job.steps.splice(job.i, 0, { kind: 'aicopytabs', at: 0 }); return false; } // a job saved by an older version
       // A failed AI copy never undoes a good load: note it and carry on.
-      try { const r = writeAiCopy_(cfg); job.notes.push('AI copy written (' + r.rows + ' rows).'); }
+      try { const r = writeAiCopy_(cfg, job.copyTabs); job.notes.push('AI copy written (' + r.rows + ' rows).'); }
       catch (e) { job.notes.push('AI copy REVIEW: ' + e.message); log_('AI copy', e.message, 'REVIEW'); }
       return true;
     }
@@ -738,6 +747,7 @@ function runStep_(job, step, ctx, t0) {
       job.datasets.forEach(id => { const b = hub_().getSheetByName('_backup ' + Engine.model.dataset(id).tab); if (b) hub_().deleteSheet(b); });
       if (job.replacingSample) setSetting_('Sample data loaded', 'No');
       if (job.sample) { setSetting_('Sample data loaded', 'Yes'); setSetting_('Exports folder', ''); }
+      if (job.copyOnly) { log_('AI copy', job.notes.join(' '), job.notes.some(x => / (REVIEW|FAIL):/.test(x)) ? 'REVIEW' : 'OK'); return true; }
       PropertiesService.getScriptProperties().setProperty('LAST_LOAD', new Date().toISOString());
       if (typeof refreshStartHere_ === 'function') refreshStartHere_();
       clearDashCache_();
@@ -984,25 +994,48 @@ function writeQuality_(cfg) {
 /* The AI copy                                                         */
 /* ------------------------------------------------------------------ */
 
+/** Write the AI copy now, as a job of its own, so a large one can take more than one 6-minute run. */
+function startAiCopy_() {
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(5000)) throw new Error('Another load or refresh is running. Try again in a few minutes.');
+  try {
+    if (readJob_()) throw new Error('A load is already in progress (see Data Hub › Load status).');
+    saveJob_({ started: Date.now(), refreshOnly: true, copyOnly: true, datasets: [], files: {}, steps: [{ kind: 'aicopytabs', at: 0 }, { kind: 'aicopy' }, { kind: 'finish' }], i: 0, notes: [] });
+  } finally { lock.releaseLock(); }
+  return runJob_();
+}
+
+/** Copy one of the Data Hub's other tabs to the AI copy. Returns false when there is nothing on it. */
+function writeAiCopyTab_(cfg, name) {
+  const summary = name === TAB.AWARD_SUMMARY;
+  const grid = Engine.aicopy.otherTab(name, { values: values_(name), config: cfg.config, awards: summary ? values_('Awards') : [], orgMap: summary ? values_('Org Map') : [] });
+  if (!grid) return false;
+  writeCopyTab_(aiCopyFile_(cfg.settings), name, grid);
+  return true;
+}
+
 /**
- * Write the values-only AI copy (DATA and GUIDE tabs) that the Data Hub Assistant answers from.
+ * Write the values-only AI copy that the Data Hub Assistant answers from: DATA and GUIDE, after the other tabs.
+ * others: the other tabs just written (all of them are written here when it is left out). Any other tab in the file is removed.
  * The file sits next to the Data Hub and keeps its ID, so sharing and links survive each morning's rewrite.
  */
-function writeAiCopy_(cfg) {
+function writeAiCopy_(cfg, others) {
   cfg = cfg || readConfig_();
+  if (!others) others = Engine.aicopy.otherTabs().map(o => o.tab).filter(name => writeAiCopyTab_(cfg, name));
   const dict = values_(TAB.DICTIONARY);
+  const ss = aiCopyFile_(cfg.settings);
   const res = Engine.aicopy.build({
     tabs: { Awards: values_('Awards'), Submissions: values_('Submissions'), Expenditures: values_('Expenditures'), 'Cost Share': values_('Cost Share') },
     orgMap: values_('Org Map'), config: cfg.config, measures: cfg.measures, settings: cfg.settings,
-    notes: (section_(dict, 'Notes') || []).slice(1), checks: values_(TAB.CHECKS), monthly: values_(TAB.MONTHLY), madeAt: new Date()
+    notes: (section_(dict, 'Notes') || []).slice(1), checks: values_(TAB.CHECKS), monthly: values_(TAB.MONTHLY), madeAt: new Date(),
+    others: others.map(name => { const sh = ss.getSheetByName(name); return { tab: name, rows: sh.getLastRow() - 1, columns: sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0].map(String) }; })
   });
-  const ss = aiCopyFile_(cfg.settings);
-  writeCopyTab_(ss, 'DATA', res.data, Engine.aicopy.NAMES.indexOf('Date'));
-  writeCopyTab_(ss, 'GUIDE', res.guide, -1);
-  const extra = ss.getSheets().filter(sh => ['DATA', 'GUIDE'].indexOf(sh.getName()) < 0);
+  writeCopyTab_(ss, 'DATA', res.data);
+  writeCopyTab_(ss, 'GUIDE', res.guide);
+  const extra = ss.getSheets().filter(sh => ['DATA', 'GUIDE'].concat(others).indexOf(sh.getName()) < 0);
   extra.forEach(sh => ss.deleteSheet(sh));
   log_('AI copy', 'Wrote ' + (res.data.length - 1) + ' DATA rows: ' + res.counts.Awards + ' award, ' + res.counts.Submissions + ' submission, ' +
-    res.counts.Expenditures + ' expenditure (from ' + res.counts.expenditureSource + ').', 'OK');
+    res.counts.Expenditures + ' expenditure (from ' + res.counts.expenditureSource + ')' + (others.length ? '; and ' + others.length + ' more tabs: ' + others.join(', ') : '') + '.', 'OK');
   return { rows: res.data.length - 1, url: ss.getUrl() };
 }
 
@@ -1027,7 +1060,7 @@ function aiCopyFile_(settings) {
   return ss;
 }
 
-function writeCopyTab_(ss, name, grid, dateCol) {
+function writeCopyTab_(ss, name, grid) {
   const sh = ss.getSheetByName(name) || ss.insertSheet(name);
   sh.clearContents();
   const w = grid.reduce((n, r) => Math.max(n, r.length), 1), n = grid.length;
@@ -1037,8 +1070,11 @@ function writeCopyTab_(ss, name, grid, dateCol) {
     const part = grid.slice(i, i + IO.WRITE_CHUNK).map(r => { const o = r.map(v => cell_(v, typeof v === 'string')); while (o.length < w) o.push(''); return o; });
     sh.getRange(i + 1, 1, part.length, w).setValues(part);
   }
-  if (dateCol >= 0 && n > 1) sh.getRange(2, dateCol + 1, n - 1, 1).setNumberFormat('yyyy-mm-dd');
+  // Columns that hold dates (dates are written as numbers).
+  const dated = {};
+  for (let r = 1; r < n; r++) for (let c = 0; c < grid[r].length; c++) if (grid[r][c] instanceof Date) dated[c] = true;
+  Object.keys(dated).forEach(c => sh.getRange(2, Number(c) + 1, n - 1, 1).setNumberFormat('yyyy-mm-dd'));
   if (sh.getMaxRows() > n + 1) sh.deleteRows(n + 2, sh.getMaxRows() - n - 1);
   sh.getRange(1, 1, 1, w).setFontWeight('bold');
-  sh.setFrozenRows(name === 'DATA' ? 1 : 0);
+  sh.setFrozenRows(name === 'GUIDE' ? 0 : 1);
 }

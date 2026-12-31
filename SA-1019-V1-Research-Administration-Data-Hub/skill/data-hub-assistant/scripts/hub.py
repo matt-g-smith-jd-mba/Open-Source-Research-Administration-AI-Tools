@@ -1,6 +1,6 @@
 """Read a Research Administration Data Hub AI copy and work out measures the way the Data Hub does.
 
-The copy has two tabs (or two CSV files): DATA, one table of awards, submissions and expenditures, and GUIDE,
+The copy has DATA, one table of awards, submissions and expenditures, GUIDE, and a tab for each other part of the Data Hub. GUIDE has
 sections that start with a "[section] Name" row. Measures, their filters and the fiscal year come from GUIDE,
 so this file holds no institution's rules.
 
@@ -144,14 +144,15 @@ def load(path=None):
         copy = Copy(_csv(path), _csv(guide), path)
     else:
         copy = Copy(*_workbook(path), path)
-    copy.others = others
+    copy.others, copy.source = others, path
     return copy
 
 
-def _workbook(path):
-    """The DATA and GUIDE rows of a workbook. The first read is kept, so later questions open it in a moment."""
+def _workbook(path, wanted=('DATA', 'GUIDE')):
+    """The rows of some tabs of a workbook, DATA and GUIDE by default. The first read is kept, so later questions open it in a moment."""
     st = os.stat(path)
-    key = hashlib.sha256(('%s|%d|%d|1' % (os.path.realpath(path), st.st_size, st.st_mtime_ns)).encode()).hexdigest()[:24]
+    file_key = hashlib.sha256(('%s|%d|%d|2' % (os.path.realpath(path), st.st_size, st.st_mtime_ns)).encode()).hexdigest()[:24]
+    key = file_key + '-' + hashlib.sha256('|'.join(wanted).encode()).hexdigest()[:8]
     kept = None
     try:
         folder = os.path.join(tempfile.gettempdir(), 'data-hub-assistant-%d' % (os.getuid() if hasattr(os, 'getuid') else 0))
@@ -168,7 +169,10 @@ def _workbook(path):
     with open(path, 'rb') as f:
         wb = load_workbook(f, read_only=True, data_only=True)
         names = {n.upper(): n for n in wb.sheetnames}
-        tabs = [[[_cell(v) for v in r] for r in wb[names[t]].iter_rows(values_only=True)] for t in ('DATA', 'GUIDE')]
+        missing = [t for t in wanted if t.upper() not in names]
+        if missing:
+            raise SystemExit('This copy has no %s tab.' % missing[0])
+        tabs = [[[_cell(v) for v in r] for r in wb[names[t.upper()]].iter_rows(values_only=True)] for t in wanted]
     if kept:
         try:
             fd, part = tempfile.mkstemp(dir=os.path.dirname(kept))
@@ -176,7 +180,7 @@ def _workbook(path):
                 json.dump(tabs, f, default=lambda v: [v.isoformat()] if isinstance(v, dt.date) else str(v))
             os.replace(part, kept)
             for old in os.listdir(os.path.dirname(kept)):  # only today's copy is kept
-                if old != os.path.basename(kept):
+                if not old.startswith(file_key):
                     os.remove(os.path.join(os.path.dirname(kept), old))
         except OSError:
             pass
@@ -198,6 +202,17 @@ def _csv(p):
                 o.append(v)
         out.append(o)
     return out
+
+
+def _tab(copy, name):
+    """Rows of one of the copy's other tabs (Award Summary, Projects, Status History and so on), header first."""
+    path = copy.source
+    if os.path.isdir(path) or path.lower().endswith('.csv'):
+        p = os.path.join(path if os.path.isdir(path) else os.path.dirname(path), name + '.csv')
+        if not os.path.exists(p):
+            raise SystemExit('There is no %s.csv beside DATA.csv. Use the .xlsx copy, which holds every tab.' % name)
+        return _csv(p)
+    return _workbook(path, (name,))[0]
 
 
 def text(v):
@@ -264,7 +279,11 @@ class Copy:
     def period(self, name, fy=None):
         """(fiscal year, first month, last month, label) for ytd | full | q1..q4 | latest | m<number>."""
         cur_fy, cur_fm = self.latest
+        if as_of(self):
+            return cur_fy, 1, 1, 'As of %s, when the copy was made' % text(self.about.get('Made'))[:10]
         fy = int(fy or cur_fy)
+        if getattr(self, 'tab', '') and not self.months:
+            return fy, 1, 12, 'FY%d (%s)' % (fy, self.year)
         name = (name or 'ytd').lower()
         if name == 'ytd':
             last = cur_fm
@@ -312,6 +331,9 @@ def parse_filters(s):
     return out
 
 
+DAY = re.compile(r'^\d{4}-\d{2}-\d{2}$')
+
+
 def matches(value, op, want):
     """One SUMIFS criterion: text compares without case; numbers compare as numbers; blank is blank."""
     if op in ('=', '<>'):
@@ -319,7 +341,12 @@ def matches(value, op, want):
         na, nb = num(value), num(want)
         same = (na == nb) if (na is not None and nb is not None) else (a == b)
         return same if op == '=' else not same
-    a, b = num(value), num(want)
+    if DAY.match(text(want)):   # dates compare as days
+        a, b = text(value)[:10], text(want)
+        if not DAY.match(a):
+            return False
+    else:
+        a, b = num(value), num(want)
     if a is None or b is None:
         return False
     return {'>': a > b, '<': a < b, '>=': a >= b, '<=': a <= b}[op]
@@ -334,6 +361,8 @@ def excel_criterion(op, want):
         return '"<>"'
     if op == '=' and NUM.match(w):
         return w
+    if DAY.match(w):
+        return '"%s"&DATE(%d,%d,%d)' % ((op,) + tuple(int(x) for x in w.split('-')))
     return '"' + (op if op != '=' else '') + w.replace('"', '""').replace('~', '~~').replace('*', '~*').replace('?', '~?') + '"'
 
 
@@ -410,6 +439,74 @@ WHOLE = "Amounts are the whole project's, not this person's share. Totals for di
 def hidden_people(copy):
     """Datasets whose PI or Co-PIs the institution keeps from the assistant."""
     return ['%s: %s' % (text(r[0]), text(r[1])) for r in copy.guide.get('Hidden fields', [])[1:] if len(r) > 1 and text(r[1]) in ('PI', 'Co-PIs')]
+
+
+# -- the other tabs, and questions with no measure ------------------------------------------------------------
+MAIN = ('Awards', 'Submissions', 'Expenditures')
+MONEY = re.compile(r'amount|budget|spent|cost', re.I)
+
+
+def tabs(copy):
+    """The copy's other tabs: { name: {'about': ..., 'rows': n, 'columns': [...]} }."""
+    return {text(r[0]): {'about': text(r[1]), 'rows': num(r[2]), 'columns': [x for x in text(r[3]).split('; ') if x]}
+            for r in copy.guide.get('Tabs', [])[1:] if text(r[0]) != 'DATA' and len(r) > 3}
+
+
+def prepare(copy, mid):
+    """
+    The copy to work a measure out on. A measure on DATA uses the copy as it is; any other uses its own tab, with Dataset,
+    Fiscal Year and Fiscal Month columns added so that it works the same way.
+
+    mid can also be a question of one's own: count:TAB, or sum|average|median:TAB:COLUMN (TAB may be Awards, Submissions or Expenditures).
+    """
+    known = tabs(copy)
+    if ':' in mid:
+        agg, tab, col = (mid.split(':', 2) + ['', ''])[:3]
+        agg, tab, col = agg.strip().lower(), tab.strip(), col.strip()
+        names = {t.lower(): t for t in list(MAIN) + list(known)}
+        if agg not in ('count', 'sum', 'average', 'median') or tab.lower() not in names or (agg != 'count' and not col):
+            raise SystemExit('Write it as count:TAB or sum:TAB:COLUMN (also average or median). Tabs: ' + ', '.join(names.values()))
+        tab = names[tab.lower()]
+        has = copy.header if tab in MAIN else known[tab]['columns']
+        if col and col not in has:
+            raise SystemExit('%s has no column %r. Columns: %s' % (tab, col, ', '.join(has)))
+        copy.measures[mid] = {'Measure ID': mid, 'Name': '%s: %s' % (tab, 'rows' if agg == 'count' else '%s of %s' % (agg, col)), 'Description': 'Worked out for this question; not one of the Data Hub\'s measures.',
+                              'Format': 'count' if agg == 'count' else 'money' if MONEY.search(col) and 'pct' not in col.lower() else 'number', 'Dataset': tab, 'Aggregation': agg, 'Value column': col, 'Filters': '',
+                              'Second measure': '', 'In this copy': 'Yes', 'How to work it out': '%s on %s' % (agg if agg == 'count' else agg + ' of ' + col, tab), 'Year column': 'Fiscal Year' if 'Fiscal Year' in has else ''}
+    if mid not in copy.measures:
+        raise SystemExit('No measure %r. Measures in this copy: %s' % (mid, ', '.join(sorted(k for k, m in copy.measures.items() if text(m.get('In this copy')).startswith('Yes')))))
+    m = copy.measures[mid]
+    ds = text(m.get('Dataset'))
+    if ds in MAIN or ds not in known:
+        return copy
+    return view(copy, ds, text(m.get('Year column')))
+
+
+def view(copy, tab, year=''):
+    v = Copy.__new__(Copy)
+    v.__dict__.update(copy.__dict__)
+    rows = _tab(copy, tab)
+    v.header = [text(h) for h in rows[0]]
+    v.rows = [r + [''] * (len(v.header) - len(r)) for r in rows[1:] if any(x != '' for x in r)]
+    v.tab, v.year, v.held = tab, year, len(v.rows)
+    at = {h: i for i, h in enumerate(v.header)}
+    months = year == 'Fiscal Year' and 'Fiscal Month' in at
+    for name, get in (('Dataset', lambda r: tab), ('Fiscal Year', lambda r: r[at[year]] if year in at else copy.latest[0]), ('Fiscal Month', lambda r: 1)):
+        if name in at and (name == 'Dataset' or (name == 'Fiscal Year' and year == name) or (name == 'Fiscal Month' and months)):
+            continue
+        if name in at:
+            v.rows = [r[:at[name]] + [get(r)] + r[at[name] + 1:] for r in v.rows]
+        else:
+            v.header.append(name)
+            v.rows = [r + [get(r)] for r in v.rows]
+    v.col = {h: i for i, h in enumerate(v.header)}
+    v.months = months
+    return v
+
+
+def as_of(copy):
+    """True for figures with no year: the position when the copy was made."""
+    return bool(getattr(copy, 'tab', '')) and not copy.year
 
 
 # -- measures -----------------------------------------------------------------------------------------------

@@ -1,8 +1,10 @@
 """Answer a question from the Data Hub AI copy and build its verification workbook.
 
   python answer.py [COPY] --measure exp_total [--fy 2027] [--period ytd] [--years 3]
-                        [--by college] [--top 10] [--where "Sponsor=National Science Foundation"] ...
+                        [--by college] [--top 10] [--share] [--where "Sponsor=National Science Foundation"] ...
                         [--person "Jordan Rivera" [--role lead|co]] [--records 25] [--chart] [--workbook] [--out answers]
+
+--measure is a measure ID, or a question of your own on any tab: count:Projects, sum:Award Summary:Unspent, median:Finished Times:Days.
 
 COPY is the AI copy (.xlsx, or a folder with DATA.csv and GUIDE.csv). Leave it out to use the newest copy here. Prints a JSON summary with every number;
 with --workbook, also writes a workbook whose Answer sheet works each number out with live SUMIFS / COUNTIFS formulas over the rows
@@ -43,7 +45,8 @@ def main(argv=None):
     p.add_argument('--fy', type=int, help='Fiscal year (default: the latest with data)')
     p.add_argument('--period', default='ytd', help='ytd (default), full, q1–q4, latest, m1–m12')
     p.add_argument('--years', type=int, default=1, help='How many fiscal years, ending with --fy (default 1)')
-    p.add_argument('--by', choices=sorted(hub.DIMS), help='Break the measure down by this')
+    p.add_argument('--by', help='Break the measure down by this: %s, or any column' % ', '.join(sorted(hub.DIMS)))
+    p.add_argument('--share', action='store_true', help='With --where or --person: also give the percentage of the measure without them')
     p.add_argument('--top', type=int, help='Keep the N largest groups (ranked by the last year)')
     p.add_argument('--where', action='append', default=[], help='Extra condition such as "College Code=EN" (repeatable)')
     p.add_argument('--person', action='append', default=[], help='Only projects this person is on (repeat it for other spellings of the same person)')
@@ -58,9 +61,10 @@ def main(argv=None):
     copy = hub.load(a.copy)
     if not a.measure:
         raise SystemExit('Give --measure. Run list_measures.py to see them.')
+    copy = hub.prepare(copy, a.measure)
     m = hub.Measure(copy, a.measure)
     fy, m1, m2, plabel = copy.period(a.period, a.fy)
-    years = list(range(fy - max(1, a.years) + 1, fy + 1))
+    years = [fy] if hub.as_of(copy) else list(range(fy - max(1, a.years) + 1, fy + 1))
     where = []
     for w in a.where:
         f = hub.parse_filters(w)
@@ -68,7 +72,7 @@ def main(argv=None):
             raise SystemExit('Could not read --where %r. Write it like "Sponsor=National Science Foundation".' % w)
         for c, op, v in f:
             if c not in copy.col:
-                raise SystemExit('DATA has no column %r. Columns: %s' % (c, ', '.join(copy.header)))
+                raise SystemExit('%s has no column %r. Columns: %s' % (getattr(copy, 'tab', 'DATA'), c, ', '.join(copy.header)))
         where += f
     person = None
     if a.person:
@@ -80,7 +84,7 @@ def main(argv=None):
         return [('Fiscal Year', '=', y), ('Fiscal Month', '>=', m1), ('Fiscal Month', '<=', m2)]
 
     # Groups ---------------------------------------------------------------------------------------------------
-    dim = hub.DIMS.get(a.by) if a.by else None
+    dim = (hub.DIMS.get(a.by.lower()) or (a.by, None)) if a.by else None
     if dim and dim[0] not in copy.col:
         raise SystemExit('DATA has no %s column in this copy (it may be hidden from the assistant).' % dim[0])
     if dim:
@@ -119,12 +123,23 @@ def main(argv=None):
 
     records = None
     if a.records:
-        amt = m.value if m.value in copy.col else 'Amount'
+        amt = next((c for c in (m.value if m.agg != 'count' else '', 'Amount', 'Budget', 'Days', 'Days in Area') if c in copy.col), m.value)
         recs = m.all_rows(where + period_conds(fy)) if not dim else used
         recs = sorted(recs, key=lambda i: -(hub.num(copy.v(copy.rows[i], amt)) or 0))[:a.records]
         records = recs
 
-    info = write_workbook(path, copy, m, a, years, m1, m2, plabel, where, dim, groups, results, used, records, person)
+    shares = []
+    if a.share:
+        if not where or m.agg not in ('count', 'sum'):
+            raise SystemExit('--share needs --where or --person, and a measure that counts or adds up.')
+        for r in results:
+            extra = period_conds(r['fiscal_year']) + ([(dim[0], '=', r['group'])] if dim else [])
+            r['of_total'] = m.compute(extra)
+            r['share'] = r['value'] / r['of_total'] if r['of_total'] else None
+            r['share_formatted'] = hub.fmt(r['share'], 'percent')
+            shares.append(r)
+            used = sorted(set(used) | set(m.all_rows(extra)))   # the total's rows are needed to verify it
+    info = write_workbook(path, copy, m, a, years, m1, m2, plabel, where, dim, groups, results, used, records, person, shares)
     summary = {
         'question': a.question, 'measure': m.id, 'measure_name': m.name, 'definition': m.description, 'format': m.format,
         'period': plabel, 'months': [m1, m2], 'fiscal_years': years, 'filters': ['%s %s %s' % w for w in where],
@@ -136,7 +151,7 @@ def main(argv=None):
     if person:
         summary['person'] = person
     if records is not None:
-        summary['records'] = [{c: hub.text(copy.v(copy.rows[i], c)) for c in RECORD_COLS if c in copy.col} for i in records]
+        summary['records'] = [{c: hub.text(copy.v(copy.rows[i], c)) for c in record_cols(copy) if hub.text(copy.v(copy.rows[i], c))} for i in records]
     if a.chart:
         summary['chart'] = draw_chart(os.path.join(a.out, '%s-%s.png' % (base, stamp)), m, results, dim, years, plabel, copy)
     if path:
@@ -145,10 +160,17 @@ def main(argv=None):
 
 
 RECORD_COLS = ['Dataset', 'Proposal Key', 'Proposal ID', 'Award ID', 'Title', 'Date', 'Fiscal Year', 'Fiscal Month', 'College Name',
-               'Department Name', 'Sponsor', 'PI', 'Co-PIs', 'Person role', 'Award Type', 'Status', 'Cost Category', 'Amount']
+               'Department Name', 'Sponsor', 'PI', 'Co-PIs', 'Person role', 'Award Type', 'Status', 'Start Date', 'End Date', 'Project Number', 'Cost Category', 'Amount']
+WORKING = ('Dataset', 'Latest Increment Row')
 
 
-def write_workbook(path, copy, m, a, years, m1, m2, plabel, where, dim, groups, results, used, records, person=None):
+def record_cols(copy):
+    if not getattr(copy, 'tab', ''):
+        return [c for c in RECORD_COLS if c in copy.col]
+    return [c for c in copy.header if c not in WORKING and not (c in ('Fiscal Year', 'Fiscal Month') and hub.as_of(copy))]
+
+
+def write_workbook(path, copy, m, a, years, m1, m2, plabel, where, dim, groups, results, used, records, person=None, shares=()):
     from openpyxl import Workbook
     from openpyxl.styles import Font, PatternFill, Alignment
     from openpyxl.worksheet.formula import ArrayFormula
@@ -190,7 +212,7 @@ def write_workbook(path, copy, m, a, years, m1, m2, plabel, where, dim, groups, 
     for r in range(2, 8):
         ans.cell(r, 1).font = Font(bold=True, name='Arial')
 
-    def crit_list(meas, gcell, ycell, fcell, tcell, gkey):
+    def crit_list(meas, gcell, ycell, fcell, tcell, gkey, where=where):
         out = [(R('Dataset'), hub.excel_criterion('=', meas.dataset))]
         out += [(R(c), hub.excel_criterion(op, v)) for c, op, v in where]
         out += [(R('Fiscal Year'), ycell), (R('Fiscal Month'), '">="&' + fcell), (R('Fiscal Month'), '"<="&' + tcell)]
@@ -198,13 +220,13 @@ def write_workbook(path, copy, m, a, years, m1, m2, plabel, where, dim, groups, 
             out.append((R(dim[0]), '""' if gkey == '' else '"="&' + gcell))
         return out
 
-    def formula_for(meas, gcell, ycell, fcell, tcell, gkey):
-        cl = crit_list(meas, gcell, ycell, fcell, tcell, gkey)
+    def formula_for(meas, gcell, ycell, fcell, tcell, gkey, where=where):
+        cl = crit_list(meas, gcell, ycell, fcell, tcell, gkey, where)
         cl = cl[:1] + [(R(c), hub.excel_criterion(op, v)) for c, op, v in meas.filters] + cl[1:]
         args = ','.join('%s,%s' % x for x in cl)
-        val = R(meas.value if meas.value in copy.col else 'Amount')
         if meas.agg == 'count':
             return '=COUNTIFS(%s)' % args, False
+        val = R(meas.value if meas.value in copy.col else 'Amount')
         if meas.agg == 'sum':
             return '=SUMIFS(%s,%s)' % (val, args), False
         if meas.agg == 'average':
@@ -230,7 +252,7 @@ def write_workbook(path, copy, m, a, years, m1, m2, plabel, where, dim, groups, 
     if records is not None:
         ans.append(['Records behind the number (largest first)'])
         ans.cell(ans.max_row, 1).font = Font(bold=True, name='Arial')
-        cols = [c for c in RECORD_COLS if c in copy.col] + ['AI copy row']
+        cols = record_cols(copy) + ['AI copy row']
         ans.append(cols)
         hr = ans.max_row
         for c in ans[hr]:
@@ -287,8 +309,23 @@ def write_workbook(path, copy, m, a, years, m1, m2, plabel, where, dim, groups, 
         for cc in (8, 9) if ratio else (6, 7):
             ans.cell(r, cc).number_format = numfmt
     last = ans.max_row
+    also = ''
+    if shares:
+        ans.append([''])
+        ans.append(['Share of the total', '', 'Fiscal Year', 'From month', 'To month', 'With your filters', 'Without them', 'Share (formula)', "Assistant's share", 'Check'])
+        sr = ans.max_row
+        for c in ans[sr]:
+            c.font, c.fill = head_font, head_fill
+        for k, res in enumerate(shares):
+            r = ans.max_row + 1
+            f, _ = formula_for(m, 'A%d' % r, 'C%d' % r, 'D%d' % r, 'E%d' % r, res['group'], [])
+            ans.append([res['group'] if dim else 'All', res['name'] if dim else '', res['fiscal_year'], m1, m2, '=F%d' % (hr + 1 + k), f, '=IFERROR(F%d/G%d,"")' % (r, r),
+                        res['share'] if res['share'] is not None else '', '=IF(ABS(N(H%d)-N(I%d))<=0.0000001,"PASS","FAIL")' % (r, r)])
+            for cc, nf in ((6, numfmt), (7, numfmt), (8, '0.0%'), (9, '0.0%')):
+                ans.cell(r, cc).number_format = nf
+        also = '+COUNTIF(J%d:J%d,"PASS")' % (sr + 1, ans.max_row)
     ans.append([''])
-    ans.append(['All checks', '=IF(COUNTIF(%s%d:%s%d,"PASS")=%d,"PASS","FAIL")' % (col_letter(len(head) - 1), hr + 1, col_letter(len(head) - 1), last, last - hr)])
+    ans.append(['All checks', '=IF(COUNTIF(%s%d:%s%d,"PASS")%s=%d,"PASS","FAIL")' % (col_letter(len(head) - 1), hr + 1, col_letter(len(head) - 1), last, also, last - hr + len(shares))])
     ans.cell(ans.max_row, 1).font = Font(bold=True, name='Arial')
     ans.append(['How to read this', 'Each Value is a live formula over the Rows sheet, which holds every AI copy row the answer uses. '
                 "Assistant's value is the number given in the answer; Check compares the two. Change a row and the formulas recalculate."])
@@ -310,6 +347,13 @@ def reconciliation(wb, copy, m, years, m1, m2, head_font, head_fill):
     """Totals of the measure's dataset in the copy against the Data Hub's Monthly Summary for the same months."""
     ds = m.numerator.dataset if m.agg == 'ratio' else m.dataset
     ws = wb.create_sheet('Reconciliation')
+    if getattr(copy, 'tab', ''):
+        want = hub.tabs(copy)[copy.tab]['rows']
+        ws.append(['Rows on the %s tab' % copy.tab, copy.held])
+        ws.append(['Rows the Data Hub wrote', want])
+        ws.append(['Check', '=IF(B1=B2,"PASS","FAIL")'])
+        ws.column_dimensions['A'].width = 40
+        return 'PASS' if want == copy.held else 'FAIL'
     ms = copy.guide.get('Monthly Summary', [])
     if not ms:
         ws.append(['This copy has no Monthly Summary on GUIDE, so there is nothing to reconcile with.'])
