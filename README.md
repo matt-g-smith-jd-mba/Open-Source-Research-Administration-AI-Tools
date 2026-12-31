@@ -70,7 +70,7 @@ This tool looks across all of your institution's sponsored projects instead of o
 
 | Tool | What it does | You give it | You get back |
 | --- | --- | --- | --- |
-| [**SA-1019-V1 Research Administration Data Hub**](SA-1019-V1-Research-Administration-Data-Hub) | Loads your proposal-system and financial-system exports into a Google Sheet each morning, checks them, and feeds a dashboard for leaders. The Data Hub Assistant, an Agent Skill, answers questions about the numbers in plain English. | Exports of awards, submissions, status history, and expenditures (InfoEd and Oracle column names are built in, or use your own), a list of departments and colleges, and your Statuses document, which says what counts (a template is included) | A web dashboard with chart downloads that include the formulas and rows behind them, and answers that come with a verification workbook |
+| [**SA-1019-V1 Research Administration Data Hub**](SA-1019-V1-Research-Administration-Data-Hub) | Loads your proposal-system and financial-system exports into a Google Sheet each morning, checks them, and feeds a dashboard for leaders. The Data Hub Assistant, an Agent Skill, answers questions about the numbers in plain English. | Exports of awards, submissions, status history, and expenditures (InfoEd and Oracle column names are built in, or use your own), a list of departments and colleges, and your Statuses document, which says what counts (a template is included) | A web dashboard with chart downloads that include the formulas and rows behind them, and answers checked against the Data Hub's own totals, with a verification spreadsheet on request |
 
 ### General tools
 
@@ -157,7 +157,7 @@ The **SA-1019-V1 Research Administration Data Hub** folder is organized differen
 | [`README.md`](SA-1019-V1-Research-Administration-Data-Hub/README.md) | What the Data Hub is, the template link, and notes for developers. Start here. |
 | [`docs/`](SA-1019-V1-Research-Administration-Data-Hub/docs) | The setup and administration guide and the user guide. |
 | [`skill/data-hub-assistant/`](SA-1019-V1-Research-Administration-Data-Hub/skill/data-hub-assistant) | The Data Hub Assistant skill, as `data-hub-assistant.skill` and `data-hub-assistant.zip`. Use whichever your AI tool accepts, without unzipping it. |
-| [`templates/`](SA-1019-V1-Research-Administration-Data-Hub/templates) | The Statuses document to copy and fill in, and example files for the Status History and Cost Share exports. |
+| [`templates/`](SA-1019-V1-Research-Administration-Data-Hub/templates) | The Statuses document to copy and fill in, and an example of every file the Data Hub reads. |
 | [`sample-data/`](SA-1019-V1-Research-Administration-Data-Hub/sample-data) | Made-up exports for "Example University." |
 | `src/`, `dist/`, `tools/`, `tests/` | The code behind the template, for developers. You don't need these to use the Data Hub: the template already has the code inside. |
 
@@ -173,7 +173,7 @@ All of the tools need an AI assistant that supports **Agent Skills**, except the
 | SA-1009-V2 Contract Redline Direct | Required | Required | Required: your `Rules_*.md` playbooks | About 10 min |
 | SA-1012-V2 Award Setup | Required | Required | None | About 10 min |
 | SA-1008-V2 Cost Allowability | — | — | Optional: Prior Approval Matrix, CAS practices, institutional policies. Web search or fetch strongly recommended. | About 20 min |
-| SA-1019-V1 Data Hub | For the assistant only | For the assistant only | None. The assistant reads the AI copy through a Google Drive connection or as an attachment. | About 2 hours, mostly waiting for the first load |
+| SA-1019-V1 Data Hub | For the assistant only | For the assistant only | None. The assistant reads the AI copy from its Knowledge, through a Google Drive connection, or as an attachment. | About 2 hours, mostly waiting for the first load |
 | SA-1007-V2 Policy Evaluation & Drafting | Required | Required | Recommended: your Word policy template (`Template_*.docx`) and writing guides (`Guide_*`) | About 15 min |
 | SA-1006-V2 Agent Generator | Required | Required | None | About 10 min |
 
@@ -226,5 +226,3 @@ Visit **[www.smith-atlas.com](https://www.smith-atlas.com)** to learn more or to
 ## License
 
 Copyright 2026 Smith-Atlas LLC. Licensed under the [MIT License](LICENSE). See the [NOTICE](NOTICE) file for attribution. If you build on these tools, we'd love to hear about it.
-
-
