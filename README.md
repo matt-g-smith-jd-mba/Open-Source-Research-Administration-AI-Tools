@@ -225,4 +225,4 @@ Visit **[www.smith-atlas.com](https://www.smith-atlas.com)** to learn more or to
 
 ## License
 
-Copyright 2026 Smith-Atlas LLC. Licensed under the [MIT License](LICENSE). See the [NOTICE](NOTICE) file for attribution. If you build on these tools, we'd love to hear about it.
+Copyright 2026-2027 Smith-Atlas LLC. Licensed under the [MIT License](LICENSE). See the [NOTICE](NOTICE) file for attribution. If you build on these tools, we'd love to hear about it.
