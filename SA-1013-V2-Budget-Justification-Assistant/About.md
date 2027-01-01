@@ -1,5 +1,7 @@
 # Smith-Atlas Budget Justification Assistant (SA-1013-V2)
 
+https://github.com/user-attachments/assets/25602c57-8681-4841-aaf7-c8185095f44f
+
 **Turn a completed budget into a sponsor-ready justification in minutes, using your budget's exact figures.**
 
 You've finished the budget. Now you need the narrative that explains it, and that usually means retyping numbers, chasing down details, and worrying that a figure got changed along the way. Attach your completed internal budget (.xlsx), and your statement of work if you have one, and get back a polished, sponsor-facing budget justification in Microsoft Word, with every question for the PI flagged as a numbered Word comment. No technical experience is needed.
