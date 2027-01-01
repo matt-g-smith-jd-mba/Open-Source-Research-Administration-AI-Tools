@@ -1,5 +1,7 @@
 # Smith-Atlas Award Setup Assistant (SA-1012-V2)
 
+https://github.com/user-attachments/assets/8e92558d-2063-45a5-9b7b-6c696c93fe0a
+
 **Turn an executed award into a cited, ready-to-enter setup abstract.**
 
 Executed awards scatter the terms needed for award setup across dozens of pages, exhibits, and amendments. The Award Setup Assistant reads the fully executed agreement your team uploads (a grant, cooperative agreement, contract, subaward, or subcontract, plus any amendments) and extracts the terms needed for post-award administration into a structured, traceable abstract: nine sections and 52 elements, from award numbers and project periods to F&A rates, reporting requirements, intellectual property, and termination provisions.
