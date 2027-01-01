@@ -1,5 +1,7 @@
 # Smith-Atlas Agent Generator (SA-1006-V2)
 
+https://github.com/user-attachments/assets/d34036a6-07e6-449e-bd78-ba3ae30c6fca
+
 **Build a custom AI assistant without writing a single prompt.**
 
 Answer a few short questions about the work you do, attach the documents you already have, and get back a ready-to-install AI assistant: an Agent Skill (.zip) plus a setup and user guide written for your team. No technical experience is needed.
