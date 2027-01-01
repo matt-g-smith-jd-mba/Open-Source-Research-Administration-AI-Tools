@@ -1,5 +1,7 @@
 # Smith-Atlas Proposal Project Planner (SA-1018-V1)
 
+https://github.com/user-attachments/assets/f5a62f08-b782-4dca-82bd-5ee98dbb42cc
+
 **From solicitation requirements to a dated plan for submitting on time, using your institution's own internal deadlines.**
 
 The [Solicitation Navigator (SA-1011)](../SA-1011-V2-Solicitation%20Navigator) tells you what a sponsor requires. The Proposal Project Planner turns that output into a project plan: who does what, by when, counted back from the sponsor deadline through each of your institution's internal deadlines. The two tools run separately, so you can review the requirements before you plan.
