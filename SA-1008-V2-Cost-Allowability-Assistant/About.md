@@ -1,5 +1,7 @@
 # Smith-Atlas Federal Cost Allowability Assistant (SA-1008-V2)
 
+https://github.com/user-attachments/assets/9e6aa59b-8c9e-4f39-ab2f-927916c47b9e
+
 **Ask whether a cost can be charged to your federal award, and get a structured, cited answer.**
 
 "Can I charge this?" is one of the most common questions in research administration, and one of the easiest to get wrong. The Cost Allowability Assistant answers it the way an experienced research administrator would: it confirms which cost principles govern your award, runs the three-part test (allowable, allocable, reasonable), cites the controlling provision down to the subsection, and states the edition of the text it relied on. It gives a recommended approach with its reasoning and encourages users to make the final decision and to consult their sponsored programs or contracting office when questions remain.
