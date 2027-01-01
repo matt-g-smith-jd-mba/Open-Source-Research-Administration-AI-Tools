@@ -1,6 +1,6 @@
 # Smith-Atlas Contract Redline Direct (SA-1009-V2)
 
-https://github.com/user-attachments/assets/b42e1aee-f110-4b20-b11f-dc56dd5b5d95
+https://github.com/user-attachments/assets/b09198d7-08b8-4a2f-923b-6b4326de07fc
 
 **Contract review that comes back as a real Word redline, not a summary of one.**
 
