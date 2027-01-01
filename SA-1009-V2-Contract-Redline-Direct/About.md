@@ -1,5 +1,7 @@
 # Smith-Atlas Contract Redline Direct (SA-1009-V2)
 
+https://github.com/user-attachments/assets/b42e1aee-f110-4b20-b11f-dc56dd5b5d95
+
 **Contract review that comes back as a real Word redline, not a summary of one.**
 
 Upload your contract as a Word (.docx) file, pick one of your organization's playbooks, and get your own document back with native tracked changes and margin comments. The markup follows your organization's positions, the way an attorney or contracting professional would do it in Word's Review pane. Accept or reject each change one at a time, the way you already work.
