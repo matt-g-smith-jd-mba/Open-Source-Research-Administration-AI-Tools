@@ -1,5 +1,7 @@
 # Smith-Atlas Solicitation Navigator (SA-1011-V2)
 
+https://github.com/user-attachments/assets/3a4f3a81-d802-4108-aacc-ca5e12d1a70d
+
 **A sponsor solicitation's requirements, in one Word guide, with citations you can check.**
 
 Research and creative activity solicitations bury critical requirements across dozens of pages, amendments, and cross-referenced documents. Upload a sponsor solicitation (an RFP, NOFO, FOA, or BAA, plus any amendments) and get back a structured reference guide in Word: a preliminary Gift v. Sponsored Project classification, a short overview of the submission, and the solicitation's requirements organized into ten categories and 42 elements, from deadlines and page limits to eligibility bars, indirect cost rules, and submission portals.
