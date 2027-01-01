@@ -10,11 +10,20 @@ Most of the tools are packaged as an **Agent Skill**: you install it in an AI as
 
 Every tool has a short video that shows what you give it and what you get back. All but one run under two minutes. The universities and projects in them are made up.
 
-**Start here: Solicitation Navigator (1:44).** An NSF solicitation becomes a Word guide with a preliminary classification, the limits that matter, and a citation for every answer. [About this tool](SA-1011-V2-Solicitation%20Navigator/About.md)
+**Contract Redline Direct (1:44).** A sponsor's agreement comes back with tracked changes and margin comments, including a struck indemnification clause the university can't accept. [About this tool](SA-1009-V2-Contract-Redline-Direct/About.md)
+
+https://github.com/user-attachments/assets/b09198d7-08b8-4a2f-923b-6b4326de07fc
+
+**Select another tool to open its video:**
+
+<details>
+<summary><b>Solicitation Navigator</b> (1:44)</summary>
+
+An NSF solicitation becomes a Word guide with a preliminary classification, the limits that matter, and a citation for every answer. [About this tool](SA-1011-V2-Solicitation%20Navigator/About.md)
 
 https://github.com/user-attachments/assets/3a4f3a81-d802-4108-aacc-ca5e12d1a70d
 
-**Select a tool to open its video:**
+</details>
 
 <details>
 <summary><b>Proposal Project Planner</b> (1:44)</summary>
@@ -31,15 +40,6 @@ https://github.com/user-attachments/assets/f5a62f08-b782-4dca-82bd-5ee98dbb42cc
 An internal budget becomes a three-page Word justification whose totals match, with comments where the budget doesn't say what a cost is for. [About this tool](SA-1013-V2-Budget-Justification-Assistant/About.md)
 
 https://github.com/user-attachments/assets/25602c57-8681-4841-aaf7-c8185095f44f
-
-</details>
-
-<details>
-<summary><b>Contract Redline Direct</b> (1:44)</summary>
-
-A sponsor's agreement comes back with tracked changes and margin comments, including a struck indemnification clause the university can't accept. [About this tool](SA-1009-V2-Contract-Redline-Direct/About.md)
-
-https://github.com/user-attachments/assets/b09198d7-08b8-4a2f-923b-6b4326de07fc
 
 </details>
 
