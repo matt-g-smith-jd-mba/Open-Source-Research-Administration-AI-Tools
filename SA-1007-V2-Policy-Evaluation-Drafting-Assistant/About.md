@@ -1,5 +1,7 @@
 # Smith-Atlas Policy Evaluation & Drafting Assistant (SA-1007-V2)
 
+https://github.com/user-attachments/assets/d546cca7-9085-4756-835f-a95041001bf0
+
 **See where your peers agree, decide where your institution stands, and get a draft policy on your own template.**
 
 Writing or revising an institutional policy usually starts with hours of comparative reading: pulling peer and aspirational institutions' policies, working out where they agree and where they split, and then turning those choices into a draft that follows your institution's template and style. Upload the peer policies and get back a cited Word benchmarking report. Tell the assistant which direction to take on each policy element, and it records your choices and reasons in a decision record, then drafts the policy in Word on your institution's own template.
