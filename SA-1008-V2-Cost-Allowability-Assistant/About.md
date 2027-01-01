@@ -1,6 +1,6 @@
 # Smith-Atlas Federal Cost Allowability Assistant (SA-1008-V2)
 
-https://github.com/user-attachments/assets/9e6aa59b-8c9e-4f39-ab2f-927916c47b9e
+https://github.com/user-attachments/assets/f1a718fe-6a0c-42a1-a262-e20f1196cdb7
 
 **Ask whether a cost can be charged to your federal award, and get a structured, cited answer.**
 
